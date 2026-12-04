@@ -226,7 +226,7 @@ export function prepareOperators(operators, selected) {
 export function resetOperator(selected) {
   const operator = roster.find(item => item.id === selected) ?? roster[0];
   if (operator) show(operator);
-  $('confirm-operator').disabled = !operator;
+  document.querySelectorAll('.confirm-operator').forEach(button => { button.disabled = !operator; });
 }
 
 // 页面从隐藏切到显示后需要重新量宽度

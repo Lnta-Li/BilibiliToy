@@ -212,6 +212,9 @@ function showScreen(next) {
   const nav = document.querySelector('.mast nav');
   nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
   nav.querySelector('[data-screen="'+next+'"]')?.setAttribute('aria-current','page');
+  shell.dataset.view = next;
+  const heading = $('screen-heading');
+  if (heading) heading.textContent = titles[next] ?? '游戏大厅';
   if (next === 'operators' && model) {
     resetOperator(model.state.operator);
     refreshDock();
@@ -285,14 +288,15 @@ document.querySelectorAll('[data-screen]').forEach(button => button.addEventList
 }));
 window.addEventListener('popstate',syncScreen);
 syncScreen();
-$('confirm-operator').addEventListener('click', async () => {
+document.querySelectorAll('.confirm-operator').forEach(button => button.addEventListener('click', async () => {
   if (pending || !model) return;
-  const button = $('confirm-operator');
-  button.disabled = true;
+  const buttons = [...document.querySelectorAll('.confirm-operator')];
+  buttons.forEach(item => { item.disabled = true; });
   const saved = await update({operator:selectedOperator()});
-  button.disabled = false;
+  buttons.forEach(item => { item.disabled = false; });
   if (saved && screen === 'operators') goTo('lobby');
-});
+}));
+$('screen-back').addEventListener('click', () => goTo('lobby'));
 $('open-map').addEventListener('click', () => show('maps'));
 $('squad').addEventListener('change', async event => {
   if (!await update({squad:event.target.checked})) event.target.checked = model?.state.squad ?? false;
@@ -303,9 +307,8 @@ try {
   if (!response.ok) throw new Error('大厅载入失败');
   model = await response.json();
   render();
-  $('connection').textContent = '本地服务在线';
 } catch {
-  $('connection').textContent = '大厅加载失败，请刷新';
+  notify('大厅加载失败，请刷新');
 }
 
 

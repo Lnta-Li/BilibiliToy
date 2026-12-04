@@ -66,6 +66,15 @@
   </nav>
   <div class="account"><span class="balance"><img class="currency-icon" src="/icons/gold-icon.png" width="19" height="19" alt="哈皮币" draggable="false"><strong id="coins">12,400</strong></span><button data-screen="mail" aria-label="邮件">✉</button><button data-screen="settings" aria-label="设置">⚙</button></div>
 </header>
+<header class="screen-head" id="screen-head">
+  <button class="screen-back" id="screen-back" type="button" aria-label="返回游戏大厅">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M14.6 4.8 7.2 12l7.4 7.2"/>
+      <path class="screen-back-tail" d="M8.4 12H20"/>
+    </svg>
+  </button>
+  <h2 id="screen-heading">游戏大厅</h2>
+</header>
 <main class="lobby" id="lobby-screen">
   <section class="operator-area" aria-label="当前干员">
     <div class="operator"><img id="operator-avatar" width="48" height="48" alt=""><div><small>当前干员</small><strong id="operator">—</strong></div><a class="operator-change" href="/operators" data-screen="operators">更换</a></div>
@@ -87,8 +96,9 @@
       <p id="roster-identity"></p>
       <h2>干员背景</h2><p id="roster-bio"></p>
     </div>
-    <button type="button" class="primary" id="confirm-operator" disabled>出战确认</button>
+    <button type="button" class="primary confirm-operator" id="confirm-operator" disabled>出战确认</button>
   </section>
+  <button type="button" class="primary confirm-operator mobile-confirm" id="confirm-operator-mobile" disabled>出战确认</button>
   <aside class="roster-dock" aria-label="干员列表"><div id="roster-list" class="dock-track"></div></aside>
 </main>
 <main class="game-screen" id="other-screen" aria-labelledby="screen-title" hidden>
@@ -110,8 +120,7 @@
     <button type="button" data-market-tab="sell" aria-pressed="false">出售</button>
     <button type="button" data-market-tab="history" aria-pressed="false">交易记录</button>
   </aside>
-  <section class="market-panel" aria-labelledby="market-view-title">
-    <header class="market-header"><h2 id="market-view-title">购买物品</h2><button id="market-refresh" type="button">刷新行情</button></header>
+  <section class="market-panel" aria-labelledby="market-title">
     <div id="market-toolbar" class="market-toolbar">
       <input id="market-search" type="search" placeholder="搜索物品或口径" aria-label="搜索物品或口径">
       <select id="market-category" aria-label="物品类型"></select>
@@ -135,7 +144,6 @@
   <header><h2 id="market-dialog-title">确认交易</h2><button id="market-close" type="button" aria-label="关闭交易窗口">×</button></header>
   <div id="market-confirm-content" class="market-confirm-content"></div>
 </dialog>
-<footer><span id="connection" role="status">连接中</span></footer>
 </div>
 <dialog id="panel" aria-labelledby="panel-title">
   <header><h2 id="panel-title"></h2><form method="dialog"><button aria-label="关闭">×</button></form></header>

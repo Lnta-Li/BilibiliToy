@@ -6,7 +6,6 @@ const integers=new Intl.NumberFormat('zh-CN');
 const dates=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const format=value=>integers.format(value);
 const pageSize=36;
-const titles={buy:'购买物品',sell:'出售仓库物品',history:'交易记录'};
 
 function element(tag,kind,text) {
   const node=document.createElement(tag);
@@ -181,9 +180,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
   function render() {
     if (screen.hidden || !inventory()) return;
     const history=mode==='history';
-    $('market-view-title').textContent=titles[mode];
     $('market-toolbar').hidden=history;
-    $('market-refresh').hidden=history;
     $('market-history').hidden=!history;
     $('market-catalog').hidden=history;
     $('market-body').classList.toggle('is-selling',mode==='sell');
@@ -224,8 +221,6 @@ export function createMarketView({inventory,applyInventory,decorate}) {
   function refresh() {
     if (fetching) return fetching;
     clearTimeout(timer);
-    const control=$('market-refresh');
-    control.disabled=true;
     fetching=(async()=>{
       try {
         const result=await request('/api/market');
@@ -237,7 +232,6 @@ export function createMarketView({inventory,applyInventory,decorate}) {
         showToast(error.message || '行情读取失败，请重试。',{error:true});
       } finally {
         fetching=null;
-        control.disabled=false;
         render();
         if (!screen.hidden) timer=setTimeout(refresh,12000);
       }
@@ -516,7 +510,6 @@ export function createMarketView({inventory,applyInventory,decorate}) {
       if (results.scrollHeight-results.scrollTop-results.clientHeight<=320) loadNext();
     },{passive:true});
   }
-  $('market-refresh').addEventListener('click',()=>{void refresh();});
   $('market-close').addEventListener('click',()=>dialog.close());
   function outside(event) {
     const rect=dialog.getBoundingClientRect();

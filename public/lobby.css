@@ -34,7 +34,8 @@ button:hover{border-color:var(--edge);background-color:var(--surface-hover)}
 button:focus-visible,input:focus-visible{outline:calc(var(--hairline) * 2) solid var(--accent);outline-offset:3px}
 .backdrop{position:fixed;inset:0;z-index:-1;background:var(--base) var(--lobby-background,url(media/lobby-background.jpg)) center/cover no-repeat}
 .backdrop:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--veil),transparent 42%,transparent 78%,var(--veil))}
-.shell{position:fixed;left:50%;top:50%;width:1600px;height:900px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);overflow:clip;padding:0 64px;transform:translate(-50%,-50%) scale(var(--game-scale));transform-origin:center center}
+.shell{position:fixed;left:50%;top:50%;width:1600px;height:900px;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);overflow:clip;padding:0 64px;transform:translate(-50%,-50%) scale(var(--game-scale));transform-origin:center center}
+.screen-head,.mobile-confirm{display:none}
 .mast{position:sticky;top:0;z-index:2;min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:var(--hairline) solid var(--line);background:linear-gradient(180deg,var(--veil),transparent)}
 .profile{display:flex;align-items:center;gap:9px;max-width:195px;padding:4px 11px 4px 5px;background:var(--panel);text-align:left}
 .profile img{flex:none;border-radius:50%;border:var(--hairline) solid var(--edge)}
@@ -72,7 +73,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
 #risk{color:var(--accent)}
 .actions{display:grid;grid-template-columns:1fr 1.45fr;gap:8px}.actions button{font-weight:750;font-size:17px;min-height:53px}
 .primary{background:var(--accent);color:var(--base);border-color:var(--accent)}.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
-footer{display:flex;justify-content:flex-end;gap:10px;padding:12px 0 14px;border-top:var(--hairline) solid var(--line);color:var(--muted);font-size:12px}
 dialog{background:var(--surface);color:var(--ink);border:var(--hairline) solid var(--edge);width:520px;max-height:870px;padding:20px;box-shadow:0 20px 90px var(--shadow)}
 .game-root dialog{transform:scale(var(--game-scale));transform-origin:center center}
 .game-root dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}

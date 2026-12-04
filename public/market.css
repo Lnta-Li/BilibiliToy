@@ -28,7 +28,7 @@
 }
 .market-tabs { display: grid; align-content: start; gap: 8px; padding: 14px; }
 .market-tabs h1 { margin: 2px 0 9px; font-size: 22px; }
-.market-tabs button, .market-header button, .market-dialog button {
+.market-tabs button, .market-dialog button {
   min-height: 38px;
   border: 1px solid var(--market-line);
   border-radius: 5px;
@@ -47,11 +47,8 @@
   color: #d2f6ec;
   font-weight: 700;
 }
-.market-tabs button:hover, .market-header button:enabled:hover, .market-dialog button:not(.market-column):enabled:hover { border-color: #88aabc; }
+.market-tabs button:hover, .market-dialog button:not(.market-column):enabled:hover { border-color: #88aabc; }
 .market-panel { display: flex; flex-direction: column; overflow: hidden; }
-.market-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--market-header); }
-.market-header h2 { margin: 0; font-size: 19px; }
-.market-header button { padding: 0 12px; }
 .market-toolbar { display: flex; gap: 10px; padding: 14px 16px 10px; }
 .market-toolbar input, .market-toolbar select, .market-quantity input {
   min-height: 40px;
@@ -213,4 +210,4 @@
 .market-quantity-control button { width: 36px; padding: 0; font-size: 18px; }
 .market-order-total { color: var(--market-gold); font-size: 21px; font-weight: 700; }
 .market-dialog .market-confirm { min-height: 45px; border-color: #5eae9b; background: #1d403c; color: #c6fbeb; font-weight: 700; }
-.market-dialog button:disabled, .market-header button:disabled { opacity: .5; cursor: default; }
+.market-dialog button:disabled { opacity: .5; cursor: default; }

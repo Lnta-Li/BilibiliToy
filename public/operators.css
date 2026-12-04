@@ -157,25 +157,12 @@
 .roster-dock {
   position: relative;
   min-width: 0;
-  /* 突破 shell 的左右内边距，给卡片更多横向空间 */
-  margin-inline: -44px;
-  padding: 0 14px;
-  border: 1px solid var(--roster-line);
-  border-radius: 14px;
-  background: linear-gradient(180deg, #16222b99 0%, #0a1217e6 55%, #070d11f2 100%);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow: 0 -10px 34px #02060773, inset 0 1px 0 #ffffff14;
-}
-/* 顶部高光线 */
-.roster-dock::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 14%;
-  right: 14%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #0ff79866, transparent);
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .dock-track {
@@ -186,7 +173,7 @@
   gap: var(--dock-gap);
   min-width: 0;
   /* 顶部留出放大上浮的空间，底部留给选中指示条与滚动条 */
-  padding: var(--dock-head) var(--dock-pad-x, 12px) 16px;
+  padding: var(--dock-head) 0 16px;
   /* 始终允许横向滚动：内容不足一屏时不会出现滚动条 */
   overflow-x: auto;
   overflow-y: hidden;
@@ -200,17 +187,6 @@
 .dock-track::-webkit-scrollbar-thumb { background: var(--roster-line-strong); border-radius: 3px; }
 .dock-track::-webkit-scrollbar-thumb:hover { background: var(--roster-accent-soft); }
 
-/* 卡片下方的托板线 */
-.dock-track::after {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: 11px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #8299ac40 20%, #8299ac40 80%, transparent);
-  pointer-events: none;
-}
 
 /* 卡片槽位：宽度随缩放变化，把相邻卡片推开（Mac dock 行为） */
 .roster-option {
