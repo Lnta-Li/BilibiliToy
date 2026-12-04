@@ -223,6 +223,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   --inv-line: #8299ac36;
   --inv-valid: #77e3a3;
   --inv-invalid: #ff8587;
+  --inv-equip-width: 350px;
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -237,7 +238,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inventory-screen button { font: inherit; }
 .inventory-content {
   display: grid;
-  grid-template-columns: var(--inv-equip-width, 298px) minmax(300px, .78fr) minmax(390px, 1fr);
+  grid-template-columns: var(--inv-equip-width) minmax(300px, .78fr) minmax(390px, 1fr);
   gap: 12px;
   min-width: 0;
   min-height: 0;
@@ -459,7 +460,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   pointer-events: none;
 }
 .inventory-screen button:focus-visible { z-index: 6; outline: 2px solid #c3e7ff; outline-offset: -2px; }
-.inv-equip { position: relative; height: 122px; }
+.inv-equip { position: relative; height: 135px; }
 .inv-equip[data-slot="primary"], .inv-equip[data-slot="secondary"] { grid-column: span 2; }
 .inv-container-tile { position: relative; flex: none; width: 98px; height: 98px; }
 .inv-tile > img, .inv-equip > img {

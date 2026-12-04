@@ -54,7 +54,9 @@ function applyAppearance(appearance) {
     applyScale();
   }
   setDockScale(appearance.ui?.rosterDockScale ?? 1.2);
-  setDockSize(appearance.ui?.rosterCardWidth ?? 4.5, appearance.ui?.rosterCardHeight ?? 4.5);
+  const cardWidth = MOBILE ? appearance.ui?.rosterMobileCardWidth ?? 6 : appearance.ui?.rosterCardWidth ?? 15;
+  const cardHeight = MOBILE ? appearance.ui?.rosterMobileCardHeight ?? 6 : appearance.ui?.rosterCardHeight ?? 15;
+  setDockSize(cardWidth, cardHeight);
 }
 
 if (typeof BroadcastChannel === 'function') {
@@ -117,7 +119,6 @@ function render() {
   }
   const map = catalog.maps.find(item => item.id === state.map);
   $('map-name').textContent = map.name;
-  $('region').textContent = map.region;
   $('mode').textContent = map.mode;
   $('risk').textContent = map.risk;
   const operator = catalog.operators.find(item => item.id === state.operator);

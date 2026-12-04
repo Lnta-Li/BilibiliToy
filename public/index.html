@@ -82,23 +82,25 @@
   <section class="mission" aria-labelledby="map-name">
     <button class="map" id="open-map" aria-label="切换地图">
       <img id="map-image" alt="">
-      <span class="map-label"><span id="region"></span><strong id="map-name">地图</strong></span>
+      <span class="map-label"><strong id="map-name">地图</strong></span>
     </button>
     <div class="mission-info"><span id="mode">勘察</span><span id="risk"></span><label><input id="squad" type="checkbox">补齐队友</label></div>
     <div class="actions"><button data-view="loadout">配装</button><button class="primary" data-view="depart">出发</button></div>
   </section>
 </main>
 <main class="roster-layout" id="operators-screen" hidden>
-  <section class="roster-details" aria-labelledby="roster-name">
-    <div class="roster-copy">
-      <div id="roster-role" class="roster-role"></div>
-      <h1 id="roster-name">特战干员</h1>
-      <p id="roster-identity"></p>
-      <h2>干员背景</h2><p id="roster-bio"></p>
-    </div>
-    <button type="button" class="primary confirm-operator" id="confirm-operator" disabled>出战确认</button>
-  </section>
-  <button type="button" class="primary confirm-operator mobile-confirm" id="confirm-operator-mobile" disabled>出战确认</button>
+  <div class="roster-feature">
+    <section class="roster-details" aria-labelledby="roster-name">
+      <div class="roster-copy">
+        <div id="roster-role" class="roster-role"></div>
+        <h1 id="roster-name">特战干员</h1>
+        <p id="roster-identity"></p>
+        <h2>干员背景</h2><p id="roster-bio"></p>
+      </div>
+      <button type="button" class="primary confirm-operator" id="confirm-operator" disabled>出战确认</button>
+    </section>
+    <button type="button" class="primary confirm-operator mobile-confirm" id="confirm-operator-mobile" disabled>出战确认</button>
+  </div>
   <aside class="roster-dock" aria-label="干员列表"><div id="roster-list" class="dock-track"></div></aside>
 </main>
 <main class="game-screen" id="other-screen" aria-labelledby="screen-title" hidden>

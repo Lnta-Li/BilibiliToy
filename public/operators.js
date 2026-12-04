@@ -11,17 +11,21 @@ let roster = [];
 const DESIGN_WIDTH = 1600;
 const DESIGN_HEIGHT = 900;
 const MOBILE = document.documentElement.dataset.device === 'mobile';
-/* 手机端卡片按设计稿比例再放大一档，保证横屏下可点、可看 */
-const MOBILE_CARD_ZOOM = 1.34;
+// 手机端按原有的 4.5% 对应 84 × 44px 换算，默认设置可独立调整。
+const MOBILE_CARD_REFERENCE = { percent: 4.5, width: 84, height: 44 };
+const DEFAULT_CARD_PERCENT = MOBILE ? 6 : 15;
+const MOBILE_GLOW_SPACE = 30;
+const MOBILE_LIFT_SPACE = 16 + MOBILE_GLOW_SPACE;
+const MOBILE_BOTTOM_SPACE = 24;
 const DOCK = {
   gap: 6,
   radiusCards: 2.4,   // 影响半径（以卡片间距为单位）
   ease: 0.18,         // 每帧逼近目标的比例，越小越柔和
   max: 1.2,
-  widthPercent: 4.5,  // 卡片宽度占屏幕宽度的百分比
-  heightPercent: 4.5, // 卡片高度占屏幕高度的百分比
-  base: 72,           // 卡片宽度（设计稿像素）
-  height: 40.5,       // 卡片高度（设计稿像素）
+  widthPercent: DEFAULT_CARD_PERCENT,
+  heightPercent: DEFAULT_CARD_PERCENT,
+  base: 0,
+  height: 0,
   scale: 1,
   pointer: null,
   frame: 0,
@@ -102,18 +106,24 @@ function measure() {
   const count = DOCK.items.length;
   if (!count) return;
   DOCK.scale = gameScale();
-  // 卡片尺寸固定：按后台百分比换算成设计稿像素；手机端换算成 76–84px 宽的可点尺寸
-  const zoom = MOBILE ? MOBILE_CARD_ZOOM : 1;
-  const designWidth = DESIGN_WIDTH * DOCK.widthPercent / 100;
-  const designHeight = DESIGN_HEIGHT * DOCK.heightPercent / 100;
-  DOCK.base = MOBILE ? Math.min(84, Math.max(76, designWidth * zoom)) : designWidth;
-  DOCK.height = MOBILE ? Math.min(44, Math.max(40, designHeight * zoom)) : designHeight;
+  DOCK.base = DESIGN_WIDTH * DOCK.widthPercent / 100;
+  DOCK.height = DESIGN_HEIGHT * DOCK.heightPercent / 100;
+  if (MOBILE) {
+    const viewportHeight = list.closest('.shell').clientHeight || innerHeight;
+    // 最大放大时一张卡片及其光影仍能完整显示，详情区至少留出约四成高度。
+    const widthLimit = list.clientWidth ? (list.clientWidth - 2 * MOBILE_GLOW_SPACE) / DOCK.max : Infinity;
+    const heightLimit = (viewportHeight * .6 - MOBILE_LIFT_SPACE - MOBILE_BOTTOM_SPACE) / DOCK.max;
+    DOCK.base = Math.min(MOBILE_CARD_REFERENCE.width * DOCK.widthPercent / MOBILE_CARD_REFERENCE.percent,
+      Math.max(MOBILE_CARD_REFERENCE.width, widthLimit));
+    DOCK.height = Math.min(MOBILE_CARD_REFERENCE.height * DOCK.heightPercent / MOBILE_CARD_REFERENCE.percent,
+      Math.max(MOBILE_CARD_REFERENCE.height, heightLimit));
+  }
   DOCK.gap = MOBILE ? 8 : 6;
   // 顶部留白要容纳放大上浮，左右留白容纳放大推开
-  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 26 : 46));
-  const padX = Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
+  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? MOBILE_LIFT_SPACE : 46));
   // 首尾卡片放大时会向左右溢出，滚动容器两侧留出与卡片宽度匹配的空间，避免被裁切
-  const bleed = Math.ceil(DOCK.base * (DOCK.max - 1) / 2) + 6;
+  const bleed = Math.ceil(DOCK.base * (DOCK.max - 1) / 2) + (MOBILE ? MOBILE_GLOW_SPACE : 6);
+  const padX = MOBILE ? bleed : Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
   // 排得下时整排居中，排不下时从左留白处开始（safe center 的行为）
   const contentWidth = count * DOCK.base + (count - 1) * DOCK.gap;
   const free = list.clientWidth - padX * 2 - contentWidth;
@@ -122,18 +132,25 @@ function measure() {
   list.style.setProperty('--dock-h', DOCK.height.toFixed(2) + 'px');
   list.style.setProperty('--dock-gap', DOCK.gap + 'px');
   list.style.setProperty('--dock-head', head + 'px');
-  list.style.setProperty('--dock-pad-x', padX + 'px');
   list.style.setProperty('--dock-bleed', bleed + 'px');
+  if (MOBILE && DOCK.pointerClient === undefined && active) {
+    pointToActive();
+    return;
+  }
+  if (MOBILE && DOCK.pointerClient !== undefined) DOCK.pointer = pointerFrom(DOCK.pointerClient);
+  retarget();
+}
+
+function pointToCard(index) {
+  DOCK.pointer = DOCK.origin + index * (DOCK.base + DOCK.gap) + DOCK.base / 2;
+  DOCK.pointerClient = undefined;
   retarget();
 }
 
 function pointToActive() {
   if (!MOBILE) return;
   const index = roster.findIndex(item => item.id === active?.id);
-  if (index < 0) return;
-  DOCK.pointer = index * (DOCK.base + DOCK.gap) + DOCK.base / 2;
-  DOCK.pointerClient = undefined;
-  retarget();
+  if (index >= 0) pointToCard(index);
 }
 
 // 把鼠标屏幕坐标换算成「卡片栏内容区」里的横向位置
@@ -178,9 +195,7 @@ list.addEventListener('pointerleave', event => {
 list.addEventListener('focusin', event => {
   const index = DOCK.items.findIndex(item => item.el === event.target.closest('.roster-option'));
   if (index < 0) return;
-  DOCK.pointerClient = undefined;
-  DOCK.pointer = index * (DOCK.base + DOCK.gap) + DOCK.base / 2;
-  retarget();
+  pointToCard(index);
 });
 list.addEventListener('focusout', event => {
   if (event.relatedTarget && list.contains(event.relatedTarget)) return;

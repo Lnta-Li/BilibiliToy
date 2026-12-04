@@ -9,8 +9,10 @@ const uiDefaults = {
   emptyCell: {background:'#242424ff', borderColor:'#2e2e30ff', borderWidth:1},
   rosterDockScale: 1.2,
   // 干员卡片宽高：占设计稿（1600×900）的百分比，不随干员数量变化
-  rosterCardWidth: 4.5,
-  rosterCardHeight: 4.5
+  rosterCardWidth: 15,
+  rosterCardHeight: 15,
+  rosterMobileCardWidth: 6,
+  rosterMobileCardHeight: 6
 };
 const hexColor = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const rgbaColor = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+|1\.\d+))?\s*\)$/i;
@@ -102,6 +104,8 @@ export function createAppearanceSettings(db) {
       rosterDockScale: isDockScale(stored.rosterDockScale) ? roundDockScale(stored.rosterDockScale) : uiDefaults.rosterDockScale,
       rosterCardWidth: isCardSize(stored.rosterCardWidth) ? roundCardSize(stored.rosterCardWidth) : uiDefaults.rosterCardWidth,
       rosterCardHeight: isCardSize(stored.rosterCardHeight) ? roundCardSize(stored.rosterCardHeight) : uiDefaults.rosterCardHeight,
+      rosterMobileCardWidth: isCardSize(stored.rosterMobileCardWidth) ? roundCardSize(stored.rosterMobileCardWidth) : uiDefaults.rosterMobileCardWidth,
+      rosterMobileCardHeight: isCardSize(stored.rosterMobileCardHeight) ? roundCardSize(stored.rosterMobileCardHeight) : uiDefaults.rosterMobileCardHeight,
       emptyCell: {
         background: cellColor(cell.background, cell.backgroundOpacity, uiDefaults.emptyCell.background),
         borderColor: cellColor(cell.borderColor, cell.borderOpacity, uiDefaults.emptyCell.borderColor),
@@ -124,19 +128,24 @@ export function createAppearanceSettings(db) {
     if (!cell || !isColor(cell.background) || !isColor(cell.borderColor) || !isInteger(cell.borderWidth,0,10)) {
       return {status:400, error:'请填写有效的 RGBA 颜色和描边粗细。'};
     }
-    // 兼容旧版后台：未提交该字段时沿用已保存的值，而不是报错
-    const dockScale = input.rosterDockScale === undefined ? ui().rosterDockScale : input.rosterDockScale;
+    // 兼容旧版后台，未提交的卡片设置沿用已保存的值。
+    const current = ui();
+    const dockScale = input.rosterDockScale === undefined ? current.rosterDockScale : input.rosterDockScale;
     if (!isDockScale(dockScale)) return {status:400, error:'干员卡片最大放大倍数应为 1–2 之间的数值。'};
-    const cardWidth = input.rosterCardWidth === undefined ? ui().rosterCardWidth : input.rosterCardWidth;
-    const cardHeight = input.rosterCardHeight === undefined ? ui().rosterCardHeight : input.rosterCardHeight;
-    if (!isCardSize(cardWidth) || !isCardSize(cardHeight)) {
-      return {status:400, error:'干员卡片宽度和高度应为 1–30 之间的百分比数值。'};
+    const cardWidth = input.rosterCardWidth === undefined ? current.rosterCardWidth : input.rosterCardWidth;
+    const cardHeight = input.rosterCardHeight === undefined ? current.rosterCardHeight : input.rosterCardHeight;
+    const mobileCardWidth = input.rosterMobileCardWidth === undefined ? current.rosterMobileCardWidth : input.rosterMobileCardWidth;
+    const mobileCardHeight = input.rosterMobileCardHeight === undefined ? current.rosterMobileCardHeight : input.rosterMobileCardHeight;
+    if (![cardWidth, cardHeight, mobileCardWidth, mobileCardHeight].every(isCardSize)) {
+      return {status:400, error:'桌面端和手机端的干员卡片宽高应为 1–30 之间的百分比数值。'};
     }
     saveUiRow.run('interface', JSON.stringify({
       scale: input.scale,
       rosterDockScale: roundDockScale(dockScale),
       rosterCardWidth: roundCardSize(cardWidth),
       rosterCardHeight: roundCardSize(cardHeight),
+      rosterMobileCardWidth: roundCardSize(mobileCardWidth),
+      rosterMobileCardHeight: roundCardSize(mobileCardHeight),
       emptyCell: {
         background: hex8(cell.background),
         borderColor: hex8(cell.borderColor),

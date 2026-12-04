@@ -19,9 +19,11 @@ let cardCleanup;
 let detailTimer;
 let activeWarehouse=Object.keys(warehouseCategories)[0];
 let draggedWarehouse=null;
-/* 手机端触摸拖拽：长按拾起，复用 HTML5 拖放的同一套落点校验 */
+/* 手机端横向滑动或长按拾起，纵向滑动交给滚动容器。 */
 const TOUCH_DRAG_DELAY=380;
 const TOUCH_DRAG_SLOP=8;
+const TOUCH_SCROLL_EDGE=36;
+const TOUCH_SCROLL_SPEED=520;
 const TOUCH_DRAG_ENABLED=document.documentElement.dataset.device==='mobile';
 let touchDrag=null;
 let suppressClickUntil=0;
@@ -175,6 +177,7 @@ function cancelTouchDrag() {
   if (!state) return;
   touchDrag=null;
   clearTimeout(state.timer);
+  cancelAnimationFrame(state.scrollFrame);
   window.removeEventListener('pointermove',state.onMove);
   window.removeEventListener('pointerup',state.onEnd);
   window.removeEventListener('pointercancel',state.onEnd);
@@ -248,6 +251,37 @@ function updateTouchTarget(state,x,y) {
     && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses);
   target.node.classList.toggle('is-drop-target',!!can);
 }
+function scrollTouchEdge(state,time) {
+  state.scrollFrame=0;
+  if (touchDrag!==state || !state.active) return;
+  const {lastX:x,lastY:y}=state;
+  const hit=document.elementFromPoint(x,y);
+  const panel=hit?.closest('#inventory-equips, #inventory-warehouse');
+  const scroller=panel?.id==='inventory-warehouse' ? panel.querySelector('.inv-compartment-body') : panel;
+  if (!scroller) return;
+  const rect=scroller.getBoundingClientRect();
+  if (x<rect.left || x>rect.right) return;
+  const edge=Math.min(TOUCH_SCROLL_EDGE,scroller.clientHeight/3);
+  if (!edge) return;
+  const down=Math.max(0,Math.min(1,(y-rect.bottom+edge)/edge));
+  const up=Math.max(0,Math.min(1,(rect.top+edge-y)/edge));
+  const speed=down-up;
+  if (!speed) return;
+  const previous=scroller.scrollTop;
+  const elapsed=Math.min(32,time-(state.scrollTime ?? time-16));
+  scroller.scrollTop=previous+Math.sign(speed)*Math.max(1,Math.abs(speed)*TOUCH_SCROLL_SPEED*elapsed/1000);
+  if (scroller.scrollTop===previous) return;
+  updateTouchTarget(state,x,y);
+  state.scrollTime=time;
+  state.scrollFrame=requestAnimationFrame(next=>scrollTouchEdge(state,next));
+}
+
+function queueTouchScroll(state) {
+  if (state.scrollFrame) return;
+  state.scrollTime=undefined;
+  state.scrollFrame=requestAnimationFrame(time=>scrollTouchEdge(state,time));
+}
+
 function moveTouchGhost(state) {
   if (!state.ghost) return;
   state.ghost.style.left=(state.lastX-state.grabX)+'px';
@@ -269,6 +303,7 @@ function startTouchDrag(state) {
   closeItemMenu();
   const rect=state.button.getBoundingClientRect();
   const [width,height]=itemSize(definition,item.at.rotated);
+  clearTimeout(state.timer);
   state.active=true;
   state.grabX=Math.max(0,Math.min(state.startX-rect.left,rect.width-1));
   state.grabY=Math.max(0,Math.min(state.startY-rect.top,rect.height-1));
@@ -292,19 +327,26 @@ function startTouchDrag(state) {
   state.ghost=ghost;
   document.body.classList.add('inv-touch-dragging');
   try { navigator.vibrate?.(12); } catch {}
-  updateTouchTarget(state,state.startX,state.startY);
+  moveTouchGhost(state);
+  updateTouchTarget(state,state.lastX,state.lastY);
+  queueTouchScroll(state);
 }
 function handleTouchMove(event,state) {
   if (event.pointerId!==state.id) return;
   state.lastX=event.clientX;
   state.lastY=event.clientY;
   if (!state.active) {
-    if (Math.hypot(event.clientX-state.startX,event.clientY-state.startY)>TOUCH_DRAG_SLOP) cancelTouchDrag();
+    const dx=Math.abs(event.clientX-state.startX);
+    const dy=Math.abs(event.clientY-state.startY);
+    if (Math.max(dx,dy)<TOUCH_DRAG_SLOP) return;
+    if (dx>dy) startTouchDrag(state);
+    else cancelTouchDrag();
     return;
   }
   event.preventDefault();
   moveTouchGhost(state);
   updateTouchTarget(state,event.clientX,event.clientY);
+  queueTouchScroll(state);
 }
 function handleTouchEnd(event,state) {
   if (event.pointerId!==state.id) return;
@@ -352,10 +394,10 @@ function beginTouchPress(event,button,item) {
     id:event.pointerId,button,item,
     startX:event.clientX,startY:event.clientY,
     lastX:event.clientX,lastY:event.clientY,
-    timer:0,active:false,ghost:null,grabX:0,grabY:0,
+    timer:0,scrollFrame:0,active:false,ghost:null,grabX:0,grabY:0,
     hoverGrid:null,hoverSlot:null,hoverTab:null
   };
-  state.preventScroll=ev=>{ if (state.active) ev.preventDefault(); };
+  state.preventScroll=ev=>{ if (state.active && ev.cancelable) ev.preventDefault(); };
   state.onMove=event=>handleTouchMove(event,state);
   state.onEnd=event=>handleTouchEnd(event,state);
   state.timer=setTimeout(()=>startTouchDrag(state),TOUCH_DRAG_DELAY);
@@ -1056,11 +1098,6 @@ function render({market=true}={}) {
   screen.style.setProperty('--inv-item-hover-brightness',hover.brightness);
   screen.style.setProperty('--inv-item-hover-border',hover.borderWidth+'px');
   defs=new Map(data.definitions.map(item=>[item.id,item]));
-  const secureGrid=getGrid(data.state.items,defs,'secure');
-  const secureBlocks=secureGrid && containerBlocks(secureGrid);
-  const secureWidth=secureBlocks ? Math.max(...secureBlocks.map(block=>block.x+block.width)) : secureGrid?.columns ?? 0;
-  const secureGap=secureGrid?.pattern ? (data.containerGap ?? defaultContainerGap)*Math.max(0,secureWidth-1) : 0;
-  screen.style.setProperty('--inv-equip-width',Math.min(420,Math.max(298,132+CELL*secureWidth+secureGap))+'px');
   if (TOUCH_DRAG_ENABLED) {
     // 手机端：左侧合并成一个滚动区（六格装备 + 胸挂/口袋/背包/安全箱），右侧纯仓库
     const side=element('div','inv-side');

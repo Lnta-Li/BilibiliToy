@@ -6,6 +6,8 @@
    头像在卡片内等比完整显示，不裁切（保留图上的名字与兵种图标）
    ============================================================ */
 
+.roster-feature { display: contents; }
+
 .roster-layout {
   --dock-base: 80px;
   --dock-h: 45px;
@@ -62,7 +64,7 @@
   padding: 24px 24px 24px 28px;
   border: 1px solid var(--roster-line);
   border-radius: 12px;
-  background: linear-gradient(155deg, #142029e6 0%, #0b1419e0 62%, #091116e0 100%);
+  background: linear-gradient(155deg, rgb(20 32 41 / 40%) 0%, rgb(11 20 25 / 44%) 62%, rgb(9 17 22 / 46%) 100%);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: 0 18px 48px #02060780, inset 0 1px 0 #ffffff0f;
@@ -74,7 +76,7 @@
   left: 0;
   top: 22px;
   bottom: 22px;
-  width: 3px;
+  width: 1px;
   border-radius: 0 3px 3px 0;
   background: linear-gradient(180deg, transparent, var(--roster-accent) 18%, var(--roster-accent) 82%, transparent);
   box-shadow: 0 0 14px #0ff79866;
@@ -106,7 +108,7 @@
 
 .roster-details h1 {
   margin: 12px 0 0;
-  font-size: 66px;
+  font-size: 58px;
   font-weight: 800;
   line-height: 1.06;
   letter-spacing: .02em;
@@ -115,7 +117,7 @@
 #roster-identity {
   margin-top: 10px;
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--roster-line);
+  border-bottom: 0px solid var(--roster-line);
   color: var(--roster-text);
   font-size: 17px;
   font-weight: 650;
@@ -125,9 +127,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 16px 0 8px;
+  margin: 8px 0;
   color: var(--roster-dim);
-  font-size: 12px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: .2em;
 }
@@ -137,14 +139,14 @@
   height: 1px;
   background: linear-gradient(90deg, var(--roster-line-strong), transparent);
 }
-.roster-details p { margin: 0; color: #cddbe4; font-size: 15px; line-height: 1.72; }
+.roster-details p { margin: 0; color: #cddbe4; font-size: 17px; line-height: 1.72; }
 
 #confirm-operator {
   flex: none;
   min-height: 50px;
-  padding: 0 30px;
+  padding: 15px 40px;
   border-radius: 8px;
-  font-size: 17px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: .1em;
   box-shadow: 0 10px 28px #0ff79833, inset 0 1px 0 #ffffff59;
@@ -219,11 +221,15 @@
   background: #0c1419;
   transform-origin: 50% 100%;
   transform: translateY(calc(var(--k) * -16px)) scale(var(--s));
+  --dock-shadow: 0 4px 12px #00000080;
+  --dock-lift-offset: 18px;
+  --dock-lift-blur: 34px;
+  --dock-glow-blur: 28px;
   box-shadow:
-    0 4px 12px #00000080,
-    0 calc(var(--k) * 18px) calc(var(--k) * 34px) #000000b3,
+    var(--dock-shadow),
+    0 calc(var(--k) * var(--dock-lift-offset)) calc(var(--k) * var(--dock-lift-blur)) #000000b3,
     0 0 0 calc(var(--k) * 1.5px) #0ff79899,
-    0 0 calc(var(--k) * 28px) #0ff79840;
+    0 0 calc(var(--k) * var(--dock-glow-blur)) #0ff79840;
   filter: brightness(calc(1 + var(--k) * .18));
   will-change: transform;
 }
@@ -231,7 +237,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   pointer-events: none;
 }
 /* 悬浮时一道光泽扫过 */
@@ -250,12 +256,7 @@
 /* 选中态 */
 .roster-option[aria-pressed="true"] .roster-card {
   border-color: var(--roster-accent);
-  box-shadow:
-    0 0 0 1px var(--roster-accent),
-    0 6px 18px #0ff79840,
-    0 calc(var(--k) * 18px) calc(var(--k) * 34px) #000000b3,
-    0 0 0 calc(var(--k) * 1.5px) #0ff79899,
-    0 0 calc(var(--k) * 28px) #0ff79840;
+  --dock-shadow: 0 0 0 1px var(--roster-accent), 0 6px 18px #0ff79840;
 }
 .roster-option[aria-pressed="true"]::after {
   content: "";

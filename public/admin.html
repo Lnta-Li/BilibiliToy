@@ -94,19 +94,27 @@
             <h3>特战干员卡片栏</h3>
             <div class="grid grid-auto">
               <label class="field">
-                <span>卡片宽度（占屏宽 %）</span>
-                <input id="roster-card-width" type="number" min="1" max="30" step="0.5" value="4.5" required>
+                <span>桌面端卡片宽度（%）</span>
+                <input id="roster-card-width" type="number" min="1" max="30" step="0.1" value="15" required>
               </label>
               <label class="field">
-                <span>卡片高度（占屏高 %）</span>
-                <input id="roster-card-height" type="number" min="1" max="30" step="0.5" value="4.5" required>
+                <span>桌面端卡片高度（%）</span>
+                <input id="roster-card-height" type="number" min="1" max="30" step="0.1" value="15" required>
               </label>
               <label class="field">
-                <span>悬浮最大放大倍数</span>
+                <span>手机端卡片宽度（%）</span>
+                <input id="roster-mobile-card-width" type="number" min="1" max="30" step="0.1" value="6" required>
+              </label>
+              <label class="field">
+                <span>手机端卡片高度（%）</span>
+                <input id="roster-mobile-card-height" type="number" min="1" max="30" step="0.1" value="6" required>
+              </label>
+              <label class="field">
+                <span>两端最大放大倍数</span>
                 <input id="roster-dock-scale" type="number" min="1" max="2" step="0.05" value="1.2" required>
               </label>
             </div>
-            <p class="hint">卡片尺寸固定，不随干员数量变化。宽高按屏幕像素比例计算（宽度占屏幕宽度、高度占屏幕高度），头像在卡片内等比完整显示、不裁切。卡片多到一屏放不下时出现横向滚动条，可用鼠标滚轮或触屏滑动浏览。放大倍数：鼠标移到卡片上时该卡片放大到该倍数，左右相邻卡片按距离递减放大，1 为不放大，建议 1.15–1.4。</p>
+            <p class="hint">桌面端宽高按 1600×900 设计画布的百分比计算，默认各为 15%。手机端默认各为 6%，约 112×59px，尺寸按比例调整，并受横屏可用空间限制。卡片可横向滚动，放大倍数默认为 1.2。</p>
           </div>
         </div>
         <div class="card-foot">
