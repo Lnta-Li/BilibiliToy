@@ -172,8 +172,9 @@
   justify-content: safe center;
   gap: var(--dock-gap);
   min-width: 0;
-  /* 顶部留出放大上浮的空间，底部留给选中指示条与滚动条 */
-  padding: var(--dock-head) 0 16px;
+  /* 顶部留出放大上浮的空间，左右留出首尾卡片放大的溢出空间（视觉上仍与内容对齐） */
+  margin-inline: -16px;
+  padding: var(--dock-head) 16px 16px;
   /* 始终允许横向滚动：内容不足一屏时不会出现滚动条 */
   overflow-x: auto;
   overflow-y: hidden;
@@ -258,7 +259,8 @@
 .roster-option[aria-pressed="true"]::after {
   content: "";
   position: absolute;
-  left: 50%;
+  /* 卡片以自身中心缩放，槽位宽度会随放大变宽；高亮条要对准卡片中心而不是槽位中心 */
+  left: calc(var(--dock-base) / 2);
   bottom: -9px;
   width: 24px;
   height: 3px;

@@ -110,7 +110,7 @@ function measure() {
   DOCK.height = MOBILE ? Math.min(44, Math.max(40, designHeight * zoom)) : designHeight;
   DOCK.gap = MOBILE ? 8 : 6;
   // 顶部留白要容纳放大上浮，左右留白容纳放大推开
-  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 14 : 46));
+  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 26 : 46));
   const padX = Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
   // 排得下时整排居中，排不下时从左留白处开始（safe center 的行为）
   const contentWidth = count * DOCK.base + (count - 1) * DOCK.gap;
@@ -124,6 +124,15 @@ function measure() {
   retarget();
 }
 
+function pointToActive() {
+  if (!MOBILE) return;
+  const index = roster.findIndex(item => item.id === active?.id);
+  if (index < 0) return;
+  DOCK.pointer = index * (DOCK.base + DOCK.gap) + DOCK.base / 2;
+  DOCK.pointerClient = undefined;
+  retarget();
+}
+
 // 把鼠标屏幕坐标换算成「卡片栏内容区」里的横向位置
 function pointerFrom(clientX) {
   const rect = list.getBoundingClientRect();
@@ -131,13 +140,33 @@ function pointerFrom(clientX) {
   return (clientX - rect.left) / DOCK.scale + list.scrollLeft;
 }
 
-list.addEventListener('pointermove', event => {
-  if (event.pointerType === 'touch') return;
+list.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'mouse') return;
+  DOCK.touchMode = true;
+  DOCK.touchActive = true;
   DOCK.pointerClient = event.clientX;
   DOCK.pointer = pointerFrom(event.clientX);
   retarget();
 });
-list.addEventListener('pointerleave', () => {
+list.addEventListener('pointerup', event => {
+  if (event.pointerType !== 'touch') return;
+  DOCK.touchActive = false;
+  // 抬起后焦点回到当前选中的干员；点选时 click 会再把它指向新卡片
+  setTimeout(pointToActive, 0);
+});
+list.addEventListener('pointercancel', event => {
+  if (event.pointerType !== 'touch') return;
+  DOCK.touchActive = false;
+  setTimeout(pointToActive, 0);
+});
+list.addEventListener('pointermove', event => {
+  DOCK.pointerClient = event.clientX;
+  DOCK.pointer = pointerFrom(event.clientX);
+  retarget();
+});
+list.addEventListener('pointerleave', event => {
+  // 触摸抬起后保留放大，方便 iOS 上看到与桌面悬停一致的效果
+  if (event.pointerType === 'touch') return;
   DOCK.pointerClient = undefined;
   DOCK.pointer = null;
   retarget();
@@ -168,6 +197,10 @@ list.addEventListener('wheel', event => {
 }, {passive:false});
 // 滚动时鼠标屏幕位置没变，但相对卡片的位置变了，需要重算放大目标
 list.addEventListener('scroll', () => {
+  if (DOCK.touchMode && !DOCK.touchActive) {
+    pointToActive();
+    return;
+  }
   if (DOCK.pointerClient === undefined) return;
   DOCK.pointer = pointerFrom(DOCK.pointerClient);
   retarget();
@@ -179,6 +212,7 @@ function show(operator) {
   cards.get(active?.id)?.setAttribute('aria-pressed','false');
   active = operator;
   cards.get(operator.id).setAttribute('aria-pressed','true');
+  pointToActive();
   $('roster-name').textContent = operator.name;
   $('roster-identity').textContent = operator.fullName+' · '+operator.shortName;
   $('roster-role').textContent = operator.role;

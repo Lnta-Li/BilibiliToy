@@ -15,6 +15,8 @@ let model;
 let pending = false;
 let screen;
 let rosterSnapshot;
+let settingsTab = 'play';
+let testSaveMeta;
 const screens = new Set(['profile','storage','division','market','workbench','mail','settings']);
 
 const DESIGN_WIDTH = 1600;
@@ -63,6 +65,13 @@ if (typeof BroadcastChannel === 'function') {
 addEventListener('resize', applyScale);
 applyScale();
 
+
+function node(tag, className, text) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text != null) item.textContent = text;
+  return item;
+}
 
 function textRow(text, target = content) {
   const p = document.createElement('p');
@@ -163,37 +172,201 @@ function renderScreenContent(next) {
   }
 }
 
+function renderTestSaveMeta() {
+  const box = $('test-save-meta');
+  if (!box) return;
+  if (!testSaveMeta) {
+    box.replaceChildren(node('span','settings-tag','读取测试存档…'));
+    return;
+  }
+  if (testSaveMeta.error) {
+    box.replaceChildren(node('span','settings-tag settings-tag--error','测试存档不可用'));
+    return;
+  }
+  box.replaceChildren(
+    node('span','settings-tag',number.format(testSaveMeta.items ?? 0)+' 件物品'),
+    node('span','settings-tag',number.format(testSaveMeta.balance ?? 0)+' '+currencyName)
+  );
+}
+
+async function loadTestSaveMeta() {
+  if (!testSaveMeta) {
+    try {
+      const response = await fetch('/api/debug/test-save');
+      const result = await response.json();
+      if (!response.ok) throw new Error();
+      testSaveMeta = result;
+    } catch {
+      testSaveMeta = {error:true};
+    }
+  }
+  renderTestSaveMeta();
+}
+
 function renderPlayerSettings(target) {
-  const form=document.createElement('form');
-  form.className='player-settings-card';
-  const label=document.createElement('label');
-  label.htmlFor='secure-auto-value';
-  label.textContent='自动放入安全箱价值';
-  const input=document.createElement('input');
-  input.id='secure-auto-value';
-  input.type='number';
-  input.min=0;
-  input.max=1000000000;
-  input.step=1;
-  input.required=true;
-  input.value=model.state.secureAutoValue ?? defaultSecureAutoValue;
-  const field=document.createElement('div');
-  field.className='player-settings-field';
-  field.append(label,input,document.createTextNode(currencyName));
-  const hint=document.createElement('p');
-  hint.textContent='从右侧容器转入时，超过此估值且允许存放的物品优先进入安全箱。';
-  const save=document.createElement('button');
-  save.type='submit';
-  save.textContent='保存设置';
-  form.append(field,hint,save);
+  const page = node('div','settings-layout');
+  const side = node('aside','settings-nav');
+  side.append(node('p','settings-nav-title','PLAYER'));
+  const tabs = node('nav','settings-tabs');
+  tabs.setAttribute('role','tablist');
+  tabs.setAttribute('aria-label','设置分类');
+  side.append(tabs);
+
+  const main = node('div','settings-main');
+  const head = node('header','settings-page-head');
+  head.append(
+    node('p','settings-kicker','PLAYER / SETTINGS'),
+    node('h1',null,'玩家设置'),
+    node('p','settings-sub','管理玩法偏好与本地测试数据。')
+  );
+  main.append(head);
+
+  /* 玩法 */
+  const play = node('section','settings-pane');
+  play.id = 'settings-pane-play';
+  play.dataset.settingsPane = 'play';
+  play.setAttribute('role','tabpanel');
+  play.setAttribute('aria-labelledby','settings-tab-play');
+
+  const form = node('form','settings-card');
+  const playHead = node('header','settings-card-head');
+  const playCopy = node('div');
+  playCopy.append(
+    node('p','settings-kicker','GAMEPLAY'),
+    node('h2',null,'安全箱'),
+    node('p','settings-sub','从容器或地面转入时，按估值自动放入安全箱。')
+  );
+  playHead.append(playCopy);
+
+  const playBody = node('div','settings-card-body');
+  const row = node('div','settings-row');
+  const rowCopy = node('div','settings-row-copy');
+  const label = node('label',null,'自动放入安全箱价值');
+  label.htmlFor = 'secure-auto-value';
+  rowCopy.append(label,node('p',null,'超过此估值的物品，在从右侧容器转入时优先进入安全箱。'));
+  const field = node('div','settings-field');
+  const input = node('input');
+  input.id = 'secure-auto-value';
+  input.type = 'number';
+  input.min = '0';
+  input.max = '1000000000';
+  input.step = '1';
+  input.required = true;
+  input.value = model.state.secureAutoValue ?? defaultSecureAutoValue;
+  field.append(input,node('span',null,currencyName));
+  row.append(rowCopy,field);
+  playBody.append(row);
+
+  const playFoot = node('footer','settings-card-foot');
+  const save = node('button','settings-save primary','保存设置');
+  save.type = 'submit';
+  playFoot.append(save);
+  form.append(playHead,playBody,playFoot);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if (!hasValidSecureValue(input.valueAsNumber)) return;
-    save.disabled=true;
+    save.disabled = true;
     if (await update({secureAutoValue:input.valueAsNumber})) notify('玩家设置已保存。');
-    if (save.isConnected) save.disabled=false;
+    if (save.isConnected) save.disabled = false;
   });
-  target.append(form);
+  play.append(form);
+
+  /* Debug */
+  const debug = node('section','settings-pane');
+  debug.id = 'settings-pane-debug';
+  debug.dataset.settingsPane = 'debug';
+  debug.setAttribute('role','tabpanel');
+  debug.setAttribute('aria-labelledby','settings-tab-debug');
+
+  const debugCard = node('article','settings-card settings-card--debug');
+  const debugHead = node('header','settings-card-head');
+  const debugCopy = node('div');
+  debugCopy.append(
+    node('p','settings-kicker','DEBUG'),
+    node('h2',null,'测试存档'),
+    node('p','settings-sub','把本地服务里的物品与哈皮币写入当前账户，用于验收仓库、交易行与干员配装。')
+  );
+  debugHead.append(debugCopy);
+
+  const debugBody = node('div','settings-card-body');
+  const note = node('div','settings-note');
+  note.append(
+    node('strong',null,'会覆盖当前物品与余额'),
+    node('span',null,'导入后立即写入服务器存档，无法撤销；当前挂单会一并清空。')
+  );
+  const meta = node('div','settings-debug-meta');
+  meta.id = 'test-save-meta';
+  meta.append(node('span','settings-tag','读取测试存档…'));
+  debugBody.append(note,meta);
+
+  const debugFoot = node('footer','settings-card-foot');
+  const apply = node('button','settings-save primary','添加测试存档');
+  apply.type = 'button';
+  apply.id = 'apply-test-save';
+  const status = node('span','settings-debug-status');
+  status.id = 'test-save-status';
+  debugFoot.append(apply,status);
+  debugCard.append(debugHead,debugBody,debugFoot);
+  debug.append(debugCard);
+
+  apply.addEventListener('click',async()=>{
+    if (apply.disabled) return;
+    apply.disabled = true;
+    apply.textContent = '正在导入…';
+    status.textContent = '';
+    try {
+      const response = await fetch('/api/debug/test-save',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:'{}'
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '测试存档导入失败。');
+      await openInventory();
+      const balance = currentBalance();
+      if (Number.isSafeInteger(balance)) $('coins').textContent = number.format(balance);
+      const imported = result.imported ?? {};
+      testSaveMeta = {items:imported.items ?? 0,balance:imported.balance ?? balance ?? 0};
+      renderTestSaveMeta();
+      const summary = '已导入 '+number.format(testSaveMeta.items)+' 件物品 · '+number.format(testSaveMeta.balance)+' '+currencyName;
+      status.textContent = summary+'。';
+      notify(summary+'。');
+    } catch (error) {
+      notify(error.message || '测试存档导入失败。',{error:true});
+    } finally {
+      if (apply.isConnected) {
+        apply.disabled = false;
+        apply.textContent = '添加测试存档';
+      }
+    }
+  });
+
+  const buttons = [];
+  for (const [id,title,tag] of [['play','玩法','常规'],['debug','Debug','测试']]) {
+    const button = node('button','settings-tab');
+    button.type = 'button';
+    button.id = 'settings-tab-'+id;
+    button.dataset.settingsTab = id;
+    button.setAttribute('role','tab');
+    button.setAttribute('aria-controls','settings-pane-'+id);
+    button.append(node('span',null,title),node('small',null,tag));
+    button.addEventListener('click',()=>select(id));
+    tabs.append(button);
+    buttons.push(button);
+  }
+
+  function select(id) {
+    settingsTab = id;
+    for (const button of buttons) button.setAttribute('aria-selected',String(button.dataset.settingsTab===id));
+    play.hidden = id!=='play';
+    debug.hidden = id!=='debug';
+  }
+
+  main.append(play,debug);
+  page.append(side,main);
+  target.append(page);
+  select(settingsTab);
+  void loadTestSaveMeta();
 }
 
 function showScreen(next) {

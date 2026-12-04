@@ -12,6 +12,7 @@ import { defaultSecureAutoValue, hasValidSecureValue } from './public/inventory-
 
 const resolvePublic = name => new URL('./public/' + name, import.meta.url);
 const catalog = JSON.parse(readFileSync(resolvePublic('catalog.json'), 'utf8'));
+const testSave = (()=>{try{return JSON.parse(readFileSync(new URL('./test-save.json', import.meta.url), 'utf8'));}catch{return null;}})();
 const db = new DatabaseSync(process.env.TOY_DB || fileURLToPath(new URL('./lobby.sqlite', import.meta.url)));
 const appearance = createAppearanceSettings(db);
 const operators = createOperators(db);
@@ -92,6 +93,12 @@ function isLocalAdmin(req) {
 function isLocalWrite(req) {
   return req.headers['sec-fetch-site'] !== 'cross-site'
     && (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host);
+}
+function isSameOriginWrite(req) {
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
 function visitorFor(req,res) {
@@ -188,6 +195,19 @@ createServer(async (req, res) => {
       const body=await readJson(req,8192);
       if (body.error) return json(res,body.status,{error:body.error});
       const {status,...result}=inventory.saveTransferRules(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/debug/test-save') {
+      if (!testSave) return json(res,503,{error:'测试存档未配置。'});
+      if (req.method==='GET') {
+        return json(res,200,{name:testSave.name??'local-test-save',items:Array.isArray(testSave.items)?testSave.items.length:0,balance:testSave.balance??0});
+      }
+      if (req.method!=='POST') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isSameOriginWrite(req)) return json(res,403,{error:'请从游戏内操作。'});
+      const body=await readJson(req,1024);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const visitor=visitorFor(req,res);
+      const {status,...result}=inventory.importTestSave(visitor.id,testSave);
       return json(res,status,result);
     }
     if (path==='/api/inventory') {

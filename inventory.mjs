@@ -443,6 +443,27 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
       return {status:200,...style()};
     },
     read(visitor) {return transaction(()=>payload(entry(visitor),visitor));},
+    importTestSave(visitor,test) {
+      return transaction(()=>{
+        if (!test || !Array.isArray(test.items) || !Number.isSafeInteger(test.balance) || test.balance<0) {
+          return {status:400,error:'测试存档格式无效。'};
+        }
+        const state=entry(visitor);
+        const defs=index();
+        const warehouses=warehouseSettings();
+        const items=test.items.map(unit=>({...unit,id:randomUUID(),at:{...unit.at}}));
+        const getGrid=inventoryGrid(warehouses,state.warehouseUpgrades);
+        if (!validInventory(items,defs,getGrid)) return {status:400,error:'测试存档与当前物品定义或仓库格子不兼容。'};
+        const invalid=items.find(unit=>Object.hasOwn(warehouseCategories,unit.at.area)
+          && !canPlaceInArea(defs.get(unit.item),unit.at.area,undefined,null,warehouses));
+        if (invalid) return {status:400,error:'测试存档中有物品不能被当前分类仓库接收。'};
+        // 导入后旧的挂单会指向不存在的物品实例，先清掉当前访客的挂单
+        for (const group of book.listings(visitor)) book.remove(visitor,group.item);
+        const next={...state,items,balance:test.balance,revision:state.revision+1};
+        store.run(visitor,JSON.stringify(next));
+        return {status:200,...payload(next,visitor),imported:{items:items.length,balance:test.balance}};
+      });
+    },
     act(visitor,action,{secureAutoValue}={}) {
       return transaction(()=>{
         const state=entry(visitor);
