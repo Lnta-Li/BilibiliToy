@@ -289,6 +289,7 @@ html[data-device="mobile"] .inv-equip-list > .inv-compartment { display: none; }
 /* 左侧容器页签：胸挂 / 口袋 / 背包 / 安全箱 */
 html[data-device="mobile"] .inv-container-tabs { display: flex; flex: none; gap: 4px; }
 html[data-device="mobile"] .inv-container-tab {
+  position: relative;
   flex: 1;
   min-height: 26px;
   padding: 0 2px;
@@ -299,6 +300,16 @@ html[data-device="mobile"] .inv-container-tab {
   font: inherit;
   font-size: 11.5px;
   line-height: 1;
+}
+html[data-device="mobile"] .inv-container-tab[data-equipped="true"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--inv-valid);
 }
 html[data-device="mobile"] .inv-container-tab[aria-pressed="true"] {
   border-color: #54ad96;
@@ -324,10 +335,10 @@ html[data-device="mobile"] .inv-carried-area .depot-bar-count { font-size: 10px;
 
 html[data-device="mobile"] .inv-tile-name span,
 html[data-device="mobile"] .slot-name span,
-html[data-device="mobile"] .slot-caption { font-size: 10px; line-height: 12px; }
-html[data-device="mobile"] .inv-tile-stat { font-size: 9.5px; line-height: 12px; }
+html[data-device="mobile"] .slot-caption { font-size: 11px; line-height: 13px; }
+html[data-device="mobile"] .inv-tile-stat { font-size: 10px; line-height: 13px; }
 html[data-device="mobile"] .inv-symbol,
-html[data-device="mobile"] .inv-empty { font-size: 10.5px; }
+html[data-device="mobile"] .inv-empty { font-size: 11px; }
 
 /* 右侧仓库 */
 html[data-device="mobile"] .depot-bar {

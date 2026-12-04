@@ -721,6 +721,7 @@ function mobileContainerTabs() {
     const button=element('button','inv-container-tab',label);
     button.type='button';
     button.dataset.containerTab=area;
+    if (data.state.items.some(entry=>entry.at.slot===area)) button.dataset.equipped='true';
     button.setAttribute('aria-pressed',String(mobileContainer===area));
     button.addEventListener('click',()=>{
       if (mobileContainer===area) return;
