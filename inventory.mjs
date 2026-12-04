@@ -452,14 +452,28 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
         const defs=index();
         const warehouses=warehouseSettings();
         const items=test.items.map(unit=>({...unit,id:randomUUID(),at:{...unit.at}}));
-        const getGrid=inventoryGrid(warehouses,state.warehouseUpgrades);
+        // 测试存档可能来自更高行数的仓库设置；按物品实际占用推导所需升级，避免正式环境默认 12 行放不下
+        const upgrades={...(state.warehouseUpgrades ?? {})};
+        for (const area of storedAreas) {
+          let needed=0;
+          for (const unit of items) {
+            if (unit.at.area!==area) continue;
+            const definition=defs.get(unit.item);
+            if (!definition) continue;
+            const [,height]=itemSize(definition,unit.at.rotated);
+            needed=Math.max(needed,unit.at.y+height);
+          }
+          const baseRows=warehouses[area].grid.rows;
+          if (needed>baseRows) upgrades[area]=Math.max(upgrades[area] ?? 0,Math.ceil((needed-baseRows)/warehouseUpgradeRows));
+        }
+        const getGrid=inventoryGrid(warehouses,upgrades);
         if (!validInventory(items,defs,getGrid)) return {status:400,error:'测试存档与当前物品定义或仓库格子不兼容。'};
         const invalid=items.find(unit=>Object.hasOwn(warehouseCategories,unit.at.area)
           && !canPlaceInArea(defs.get(unit.item),unit.at.area,undefined,null,warehouses));
         if (invalid) return {status:400,error:'测试存档中有物品不能被当前分类仓库接收。'};
         // 导入后旧的挂单会指向不存在的物品实例，先清掉当前访客的挂单
         for (const group of book.listings(visitor)) book.remove(visitor,group.item);
-        const next={...state,items,balance:test.balance,revision:state.revision+1};
+        const next={...state,items,balance:test.balance,warehouseUpgrades:upgrades,revision:state.revision+1};
         store.run(visitor,JSON.stringify(next));
         return {status:200,...payload(next,visitor),imported:{items:items.length,balance:test.balance}};
       });
