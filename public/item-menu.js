@@ -84,4 +84,5 @@ export function bindItemMenu(anchor,actionsFor,{beforeOpen}={}) {
       atAnchor();
     }
   });
+  return show;
 }

@@ -1,11 +1,10 @@
-import {types,slots,wornSlots,carriedAreas,warehouseCategories,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,containerBlocks,defaultContainerGap,defaultItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
+import {types,slots,wornSlots,carriedAreas,warehouseCategories,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
 import {bindItemMenu,closeItemMenu} from './item-menu.js';
 
 const $=id=>document.getElementById(id);
-/* 格子边长：PC 端沿用 56px；手机端由 mobile.css 的 --inv-cell-size 放大 */
-const CELL=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inv-cell-size'))||56;
+const cellLength=count=>'calc('+count+' * var(--inv-cell-size, 56px))';
 const SINGLE_CLICK_DELAY=500;
 const QUALITY_INK={1:'#C4C4C2',2:'#2ACA96',3:'#589FDC',4:'#9A71DC',5:'#D0814D',6:'#DA5758',7:'#656ADC'};
 let data;
@@ -19,13 +18,14 @@ let cardCleanup;
 let detailTimer;
 let activeWarehouse=Object.keys(warehouseCategories)[0];
 let draggedWarehouse=null;
-/* 手机端横向滑动或长按拾起，纵向滑动交给滚动容器。 */
-const TOUCH_DRAG_DELAY=380;
+/* 手机端横向滑动拾起，纵向滑动交给滚动容器，长按打开菜单。 */
+const TOUCH_MENU_DELAY=380;
 const TOUCH_DRAG_SLOP=8;
 const TOUCH_SCROLL_EDGE=36;
 const TOUCH_SCROLL_SPEED=520;
 const TOUCH_DRAG_ENABLED=document.documentElement.dataset.device==='mobile';
 let touchDrag=null;
+let lastTouchTap;
 let suppressClickUntil=0;
 const warehouseScroll=new Map();
 const getGrid=(items,definitions,area)=>inventoryGrid(data.warehouses,data.state.warehouseUpgrades)(items,definitions,area);
@@ -37,6 +37,7 @@ if (typeof BroadcastChannel==='function') {
     data.colors=event.data.colors;
     data.containerGap=event.data.containerGap;
     data.itemGap=event.data.itemGap;
+    data.mobileItemGap=event.data.mobileItemGap ?? data.mobileItemGap;
     data.itemHover=event.data.itemHover;
     render();
   });
@@ -321,6 +322,7 @@ function startTouchDrag(state) {
   ghost.setAttribute('aria-hidden','true');
   ghost.style.width=rect.width+'px';
   ghost.style.height=rect.height+'px';
+  ghost.style.setProperty('--inv-cell-size',getComputedStyle(state.button).getPropertyValue('--inv-cell-size'));
   ghost.style.left=(state.startX-state.grabX)+'px';
   ghost.style.top=(state.startY-state.grabY)+'px';
   document.body.append(ghost);
@@ -332,13 +334,14 @@ function startTouchDrag(state) {
   queueTouchScroll(state);
 }
 function handleTouchMove(event,state) {
-  if (event.pointerId!==state.id) return;
+  if (event.pointerId!==state.id || state.menuOpened) return;
   state.lastX=event.clientX;
   state.lastY=event.clientY;
   if (!state.active) {
     const dx=Math.abs(event.clientX-state.startX);
     const dy=Math.abs(event.clientY-state.startY);
     if (Math.max(dx,dy)<TOUCH_DRAG_SLOP) return;
+    lastTouchTap=undefined;
     if (dx>dy) startTouchDrag(state);
     else cancelTouchDrag();
     return;
@@ -351,6 +354,7 @@ function handleTouchMove(event,state) {
 function handleTouchEnd(event,state) {
   if (event.pointerId!==state.id) return;
   if (event.type==='pointercancel') {
+    lastTouchTap=undefined;
     finishDrag();
     return;
   }
@@ -358,6 +362,8 @@ function handleTouchEnd(event,state) {
   state.lastY=event.clientY;
   if (!state.active) {
     cancelTouchDrag();
+    suppressClickUntil=Date.now()+600;
+    if (!state.menuOpened) tapTouchItem(state);
     return;
   }
   suppressClickUntil=Date.now()+600;
@@ -385,7 +391,26 @@ function handleTouchEnd(event,state) {
   }
   finishDrag();
 }
-function beginTouchPress(event,button,item) {
+function quickUseItem(item) {
+  closeCard();
+  if (!dragging) void act({kind:'quickUse',id:item.id,area:activeWarehouse},result=>result.itemAction==='equip' ? '已装备。' : '已转移。');
+}
+
+function tapTouchItem({button,item}) {
+  const now=Date.now();
+  if (lastTouchTap?.button===button && now-lastTouchTap.time<=SINGLE_CLICK_DELAY) {
+    lastTouchTap=undefined;
+    quickUseItem(item);
+    return;
+  }
+  lastTouchTap={button,time:now};
+  detailTimer=setTimeout(()=>{
+    lastTouchTap=undefined;
+    if (button.isConnected && !$('inventory-screen').hidden) openCard(item,button);
+  },SINGLE_CLICK_DELAY);
+}
+
+function beginTouchPress(event,button,item,showMenu) {
   if (!TOUCH_DRAG_ENABLED || pending || $('inventory-screen').hidden) return;
   if (event.pointerType==='mouse' || !event.isPrimary || event.button!==0) return;
   cancelTouchDrag();
@@ -400,7 +425,12 @@ function beginTouchPress(event,button,item) {
   state.preventScroll=ev=>{ if (state.active && ev.cancelable) ev.preventDefault(); };
   state.onMove=event=>handleTouchMove(event,state);
   state.onEnd=event=>handleTouchEnd(event,state);
-  state.timer=setTimeout(()=>startTouchDrag(state),TOUCH_DRAG_DELAY);
+  state.timer=setTimeout(()=>{
+    if (!button.isConnected || pending || $('inventory-screen').hidden) return;
+    lastTouchTap=undefined;
+    state.menuOpened=true;
+    showMenu(state.lastX,state.lastY);
+  },TOUCH_MENU_DELAY);
   touchDrag=state;
   document.addEventListener('touchmove',state.preventScroll,{passive:false});
   window.addEventListener('pointermove',state.onMove,{passive:false});
@@ -411,12 +441,12 @@ function attachItem(button,item) {
   button.dataset.instance=item.id;
   button.draggable=true;
   const equippable=!wornSlots.includes(item.at.slot)&&wornSlots.some(slot=>slots[slot][1]===defs.get(item.item).type);
-  bindItemMenu(button,()=>[
+  const showMenu=bindItemMenu(button,()=>[
     ...(equippable ? [{id:'equip',disabled:pending,run:()=>act({kind:'equip',id:item.id},'已装备。')}] : []),
     {id:'transfer',disabled:pending,run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')}
   ],{beforeOpen:closeCard});
   button.addEventListener('dragstart',event=>{
-    if (touchDrag?.active) {
+    if (touchDrag) {
       event.preventDefault();
       return;
     }
@@ -444,10 +474,16 @@ function attachItem(button,item) {
     });
   });
   button.addEventListener('dragend',finishDrag);
-  button.addEventListener('pointerdown',event=>beginTouchPress(event,button,item));
+  button.addEventListener('pointerdown',event=>beginTouchPress(event,button,item,showMenu));
+  button.addEventListener('contextmenu',event=>{
+    if (touchDrag?.button!==button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  },true);
   button.addEventListener('click',event=>{
+    if (Date.now()<suppressClickUntil || dragging) return;
     clearTimeout(detailTimer);
-    if (Date.now()<suppressClickUntil || dragging || event.detail>1) return;
+    if (event.detail>1) return;
     if (event.detail===0) {
       openCard(item,button);
       return;
@@ -458,8 +494,7 @@ function attachItem(button,item) {
   });
   button.addEventListener('dblclick',event=>{
     event.preventDefault();
-    closeCard();
-    if (!dragging) void act({kind:'quickUse',id:item.id,area:activeWarehouse},result=>result.itemAction==='equip' ? '已装备。' : '已转移。');
+    if (Date.now()>=suppressClickUntil) quickUseItem(item);
   });
 }
 function slotAccepts(slot) {
@@ -576,10 +611,9 @@ function containerTile(area) {
 function gridTarget(marker,area,block,event) {
   const {width,height,cellX,cellY}=block;
   const rect=marker.getBoundingClientRect();
-  const cellXSize=rect.width*CELL/marker.offsetWidth;
-  const cellYSize=rect.height*CELL/marker.offsetHeight;
-  const hoverX=Math.floor((event.clientX-rect.left)/cellXSize);
-  const hoverY=Math.floor((event.clientY-rect.top)/cellYSize);
+  const cell=marker.firstElementChild.getBoundingClientRect();
+  const hoverX=Math.floor((event.clientX-rect.left)/cell.width);
+  const hoverY=Math.floor((event.clientY-rect.top)/cell.height);
   if (hoverX<0 || hoverY<0 || hoverX>=width || hoverY>=height) return null;
   const x=hoverX-dragging.grabX;
   const y=hoverY-dragging.grabY;
@@ -608,10 +642,10 @@ function showGridMarker(marker,target) {
 }
 
 function setGridRect(node,x,y,width,height) {
-  node.style.setProperty('--tile-left',x*CELL+'px');
-  node.style.setProperty('--tile-top',y*CELL+'px');
-  node.style.setProperty('--tile-width',width*CELL+'px');
-  node.style.setProperty('--tile-height',height*CELL+'px');
+  node.style.setProperty('--tile-left',cellLength(x));
+  node.style.setProperty('--tile-top',cellLength(y));
+  node.style.setProperty('--tile-width',cellLength(width));
+  node.style.setProperty('--tile-height',cellLength(height));
 }
 
 function gridPart(area,grid,block) {
@@ -628,8 +662,8 @@ function gridPart(area,grid,block) {
       const cell=element('button','inv-cell');
       cell.type='button';
       cell.tabIndex=x===0&&y===0 ? 0 : -1;
-      cell.style.left=(x*CELL)+'px';
-      cell.style.top=(y*CELL)+'px';
+      cell.style.left=cellLength(x);
+      cell.style.top=cellLength(y);
       cell.setAttribute('aria-label','第 '+(y+cellY+1)+' 行第 '+(x+cellX+1)+' 格');
       cell.disabled=empty;
       cell.addEventListener('click',()=>closeCard());
@@ -657,8 +691,8 @@ function gridPart(area,grid,block) {
     const image=visual(definition);
     if (item.at.rotated && image.tagName==='IMG') {
       image.classList.add('inv-rotated');
-      image.style.width=(itemHeight*CELL-9)+'px';
-      image.style.height=(itemWidth*CELL-9)+'px';
+      image.style.width='calc('+cellLength(itemHeight)+' - 9px)';
+      image.style.height='calc('+cellLength(itemWidth)+' - 9px)';
     }
     tile.append(image,nameBlock(definition));
     const meta=metaNode(definition);
@@ -1070,7 +1104,8 @@ function openCard(item,anchor) {
   let left=(rect.right-hostRect.left)/scale+8;
   const top=(rect.top-hostRect.top)/scale;
   if (left+node.offsetWidth>host.clientWidth-4) left=(rect.left-hostRect.left)/scale-node.offsetWidth-8;
-  positionCard(node,host,left,top);
+  if (TOUCH_DRAG_ENABLED) positionCard(node,host,(host.clientWidth-node.offsetWidth)/2,(host.clientHeight-node.offsetHeight)/2);
+  else positionCard(node,host,left,top);
   makeCardMovable(node,head,host);
   const pointer=event=>{
     if (card && !card.contains(event.target)) closeCard();
@@ -1089,15 +1124,28 @@ function openCard(item,anchor) {
 }
 
 function render({market=true}={}) {
-  if (dragging) finishDrag();
+  if (dragging || touchDrag) finishDrag();
   closeItemMenu();
   closeCard();
   const hover=data.itemHover ?? defaultItemHover;
   const screen=$('inventory-screen');
-  screen.style.setProperty('--inv-item-inset',(data.itemGap ?? defaultItemGap)/2+'px');
+  const itemGap=TOUCH_DRAG_ENABLED ? data.mobileItemGap ?? defaultMobileItemGap : data.itemGap ?? defaultItemGap;
+  screen.style.setProperty('--inv-item-inset',itemGap/2+'px');
   screen.style.setProperty('--inv-item-hover-brightness',hover.brightness);
   screen.style.setProperty('--inv-item-hover-border',hover.borderWidth+'px');
   defs=new Map(data.definitions.map(item=>[item.id,item]));
+  let columns=5, gapColumns=4; // 口袋为 5 格独立分区
+  for (const {type,grid} of data.definitions) {
+    if (!grid || !['rig','backpack','secure'].includes(type)) continue;
+    const blocks=containerBlocks(grid);
+    const width=blocks?.length ? Math.max(...blocks.map(block=>block.x+block.width)) : grid.columns;
+    columns=Math.max(columns,width);
+    if (blocks?.length>1 || blocks?.[0]?.x) gapColumns=Math.max(gapColumns,width-1);
+  }
+  const containerGap=data.containerGap ?? defaultContainerGap;
+  screen.style.setProperty('--inv-carried-cols',columns);
+  screen.style.setProperty('--inv-carried-gaps',gapColumns*containerGap+'px');
+  screen.style.setProperty('--inv-container-gap',containerGap+'px');
   if (TOUCH_DRAG_ENABLED) {
     // 手机端：左侧合并成一个滚动区（六格装备 + 胸挂/口袋/背包/安全箱），右侧纯仓库
     const side=element('div','inv-side');

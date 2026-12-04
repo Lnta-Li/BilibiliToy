@@ -223,7 +223,11 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   --inv-line: #8299ac36;
   --inv-valid: #77e3a3;
   --inv-invalid: #ff8587;
-  --inv-equip-width: 350px;
+  --inv-cell-size: 60px;
+  --inv-container-icon-size: 98px;
+  --inv-equip-width: calc(3 * var(--inv-cell-size) + var(--inv-container-icon-size) + 24px + 2 * var(--inv-container-gap, 5px) + var(--inv-cell-border-width, 1px));
+  --inv-carried-min: calc(var(--inv-carried-cols, 5) * var(--inv-cell-size) + var(--inv-carried-gaps, 20px) + var(--inv-container-icon-size) + 38px + var(--inv-cell-border-width, 1px));
+  --inv-warehouse-width: calc(9 * var(--inv-cell-size) + var(--inv-cell-border-width, 1px) + 82px);
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -238,7 +242,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inventory-screen button { font: inherit; }
 .inventory-content {
   display: grid;
-  grid-template-columns: var(--inv-equip-width) minmax(300px, .78fr) minmax(390px, 1fr);
+  grid-template-columns: var(--inv-equip-width) minmax(var(--inv-carried-min), 1fr) var(--inv-warehouse-width);
   gap: 12px;
   min-width: 0;
   min-height: 0;
@@ -256,9 +260,9 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inv-equip-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
+  grid-template-rows: repeat(4, minmax(0, 1fr)) auto;
   gap: 6px;
-  overflow: auto;
+  overflow: clip;
 }
 .inv-carried-area { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .inv-containers {
@@ -316,7 +320,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   display: flex;
   flex-direction: column;
   gap: 8px;
-  inline-size: fit-content;
+  inline-size: var(--inv-warehouse-width);
   max-inline-size: 100%;
   justify-self: end;
 }
@@ -460,9 +464,9 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   pointer-events: none;
 }
 .inventory-screen button:focus-visible { z-index: 6; outline: 2px solid #c3e7ff; outline-offset: -2px; }
-.inv-equip { position: relative; height: 135px; }
+.inv-equip { position: relative; height: auto; }
 .inv-equip[data-slot="primary"], .inv-equip[data-slot="secondary"] { grid-column: span 2; }
-.inv-container-tile { position: relative; flex: none; width: 98px; height: 98px; }
+.inv-container-tile { position: relative; flex: none; width: var(--inv-container-icon-size); height: var(--inv-container-icon-size); }
 .inv-tile > img, .inv-equip > img {
   position: absolute;
   width: calc(100% - 8px);

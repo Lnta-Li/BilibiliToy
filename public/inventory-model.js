@@ -27,6 +27,7 @@ export const qualities = [
 export const defaultQualityColors = Object.fromEntries(qualities.map(([id,,color])=>[id,color]));
 export const defaultContainerGap = 5;
 export const defaultItemGap = 6;
+export const defaultMobileItemGap = 2;
 export const defaultItemHover = {brightness:1.2,borderWidth:2};
 export const marketOrderLimit = 20;
 export const currencyName = '哈皮币';

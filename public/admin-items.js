@@ -1,4 +1,4 @@
-import {types,slots,carriedAreas,transferTypes,warehouseCategories,qualities,isWeapon,qualityOf,defaultItemGap,defaultItemHover} from './inventory-model.js';
+import {types,slots,carriedAreas,transferTypes,warehouseCategories,qualities,isWeapon,qualityOf,defaultItemGap,defaultMobileItemGap,defaultItemHover} from './inventory-model.js';
 import {openContainer,readContainer} from './container-designer.js';
 import {createColorPicker} from './color-picker.js';
 const $=id=>document.getElementById(id);
@@ -120,10 +120,11 @@ const colorSubmit=colorForm.querySelector('button[type="submit"]');
 const colorStatus=$('item-color-status');
 async function loadColors() {
   try {
-    const {colors,containerGap,itemGap=defaultItemGap,itemHover=defaultItemHover}=await request(colorEndpoint);
+    const {colors,containerGap,itemGap=defaultItemGap,mobileItemGap=defaultMobileItemGap,itemHover=defaultItemHover}=await request(colorEndpoint);
     for (const [key,value] of Object.entries(colors)) colorPickers.get(key)?.setValue(value);
     colorForm.elements.containerGap.value=containerGap;
     colorForm.elements.itemGap.value=itemGap;
+    colorForm.elements.mobileItemGap.value=mobileItemGap;
     colorForm.elements.itemHoverBrightness.value=itemHover.brightness;
     colorForm.elements.itemHoverBorderWidth.value=itemHover.borderWidth;
     colorStatus.dataset.error='false';
@@ -138,6 +139,7 @@ colorForm.addEventListener('submit',async event=>{
     const settings={
       containerGap:colorForm.elements.containerGap.valueAsNumber,
       itemGap:colorForm.elements.itemGap.valueAsNumber,
+      mobileItemGap:colorForm.elements.mobileItemGap.valueAsNumber,
       itemHover:{
         brightness:colorForm.elements.itemHoverBrightness.valueAsNumber,
         borderWidth:colorForm.elements.itemHoverBorderWidth.valueAsNumber

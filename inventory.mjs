@@ -4,7 +4,7 @@ import {
   types, shape, fits, firstFree, itemSize, wornSlots, carriedAreas, storedAreas,
   isWarehouseItem, warehouseCategories, defaultWarehouses, warehouseGrid, inventoryGrid,
   warehouseUpgradeRows, warehouseMaxRows, warehouseUpgradeBlock, canPlaceInArea, containerBlocks, transferTypes,
-  defaultQualityColors, defaultContainerGap, defaultItemGap, defaultItemHover, defaultTransferRules,
+  defaultQualityColors, defaultContainerGap, defaultItemGap, defaultMobileItemGap, defaultItemHover, defaultTransferRules,
   marketOrderLimit, currencyName, isWeapon, relocate, validInventory
 } from './public/inventory-model.js';
 import {createOrderBook,listingLimit,marketCatalog,priceBounds} from './market.mjs';
@@ -182,10 +182,11 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
   };
   const containerGap=()=>JSON.parse(readSetting.get('container-gap')?.data ?? JSON.stringify(defaultContainerGap));
   const itemGap=()=>JSON.parse(readSetting.get('item-gap')?.data ?? JSON.stringify(defaultItemGap));
+  const mobileItemGap=()=>JSON.parse(readSetting.get('mobile-item-gap')?.data ?? JSON.stringify(defaultMobileItemGap));
   const itemHover=()=>({...defaultItemHover,...JSON.parse(readSetting.get('item-hover')?.data ?? '{}')});
   const transferRules=()=>JSON.parse(readSetting.get('transfer-rules')?.data ?? 'null') ?? defaultTransferRules;
   const warehouseSettings=()=>JSON.parse(readSetting.get('fixed-warehouses')?.data ?? 'null') ?? defaultWarehouses;
-  const style=()=>({colors:colors(),containerGap:containerGap(),itemGap:itemGap(),itemHover:itemHover()});
+  const style=()=>({colors:colors(),containerGap:containerGap(),itemGap:itemGap(),mobileItemGap:mobileItemGap(),itemHover:itemHover()});
   const defList=db.prepare('SELECT data FROM item_definitions ORDER BY rowid');
   const addDef=db.prepare('INSERT OR IGNORE INTO item_definitions VALUES (?,?)');
   const setDef=db.prepare('UPDATE item_definitions SET data=? WHERE id=?');
@@ -425,6 +426,8 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
       if (!Number.isInteger(gap)||gap<0||gap>20) return {status:400,error:'分区间距应为 0–20 像素的整数。'};
       const tileGap=input.itemGap===undefined ? itemGap() : input.itemGap;
       if (!Number.isInteger(tileGap)||tileGap<0||tileGap>20) return {status:400,error:'物品格间距应为 0–20 像素的整数。'};
+      const mobileTileGap=input.mobileItemGap===undefined ? mobileItemGap() : input.mobileItemGap;
+      if (!Number.isInteger(mobileTileGap)||mobileTileGap<0||mobileTileGap>20) return {status:400,error:'手机端物品格间距应为 0–20 像素的整数。'};
       const hover=input.itemHover===undefined ? itemHover() : input.itemHover;
       const {brightness,borderWidth}=hover ?? {};
       if (!Number.isFinite(brightness) || brightness<1 || brightness>3) {
@@ -438,6 +441,7 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
         writeSetting.run(paletteKey,JSON.stringify(palette));
         writeSetting.run('container-gap',JSON.stringify(gap));
         writeSetting.run('item-gap',JSON.stringify(tileGap));
+        writeSetting.run('mobile-item-gap',JSON.stringify(mobileTileGap));
         writeSetting.run('item-hover',JSON.stringify({brightness,borderWidth}));
       });
       return {status:200,...style()};
