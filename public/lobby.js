@@ -1,4 +1,4 @@
-import { prepareOperators, resetOperator, selectedOperator } from './operators.js';
+import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
 import { closeMarket, currentBalance, openInventory, openMarket } from './inventory.js';
 import { currencyName, defaultSecureAutoValue, hasValidSecureValue } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
@@ -49,6 +49,8 @@ function applyAppearance(appearance) {
     Object.assign(ui.emptyCell, appearance.ui.emptyCell);
     applyScale();
   }
+  setDockScale(appearance.ui?.rosterDockScale ?? 1.2);
+  setDockSize(appearance.ui?.rosterCardWidth ?? 4.5, appearance.ui?.rosterCardHeight ?? 4.5);
 }
 
 if (typeof BroadcastChannel === 'function') {
@@ -199,6 +201,7 @@ function showScreen(next) {
   screen = next;
   $('lobby-screen').hidden = next !== 'lobby';
   $('operators-screen').hidden = next !== 'operators';
+  $('roster-scene').hidden = next !== 'operators';
   $('inventory-screen').hidden = next !== 'storage';
   $('market-screen').hidden = next !== 'market';
   if (next!=='market') closeMarket();
@@ -207,7 +210,10 @@ function showScreen(next) {
   const nav = document.querySelector('.mast nav');
   nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
   nav.querySelector('[data-screen="'+next+'"]')?.setAttribute('aria-current','page');
-  if (next === 'operators' && model) resetOperator(model.state.operator);
+  if (next === 'operators' && model) {
+    resetOperator(model.state.operator);
+    refreshDock();
+  }
   if (next==='storage' && model) void openInventory();
   else if (next==='market' && model) void openMarket();
   else if (next!=='storage' && next!=='market' && screens.has(next)) renderScreenContent(next);

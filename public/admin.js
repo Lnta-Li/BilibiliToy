@@ -12,6 +12,9 @@ const uiScale = document.getElementById('ui-scale');
 const cellBackground = document.getElementById('empty-cell-background');
 const cellBorderColor = document.getElementById('empty-cell-border-color');
 const cellBorderWidth = document.getElementById('empty-cell-border-width');
+const dockScale = document.getElementById('roster-dock-scale');
+const cardWidth = document.getElementById('roster-card-width');
+const cardHeight = document.getElementById('roster-card-height');
 const interfaceSave = document.getElementById('save-interface');
 const interfaceStatus = document.getElementById('interface-status');
 const updates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('toy-appearance') : null;
@@ -40,6 +43,9 @@ function interfaceMessage(text, error = false) {
 function applyInterface(ui) {
   if (!ui?.emptyCell) return;
   uiScale.value = ui.scale;
+  dockScale.value = ui.rosterDockScale ?? 1.2;
+  cardWidth.value = ui.rosterCardWidth ?? 4.5;
+  cardHeight.value = ui.rosterCardHeight ?? 4.5;
   backgroundPicker.setValue(ui.emptyCell.background);
   borderPicker.setValue(ui.emptyCell.borderColor);
   cellBorderWidth.value = ui.emptyCell.borderWidth;
@@ -48,6 +54,9 @@ function applyInterface(ui) {
 function interfacePayload() {
   return {
     scale: Number(uiScale.value),
+    rosterDockScale: Number(dockScale.value),
+    rosterCardWidth: Number(cardWidth.value),
+    rosterCardHeight: Number(cardHeight.value),
     emptyCell: {
       background: backgroundPicker.getValue(),
       borderColor: borderPicker.getValue(),

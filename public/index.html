@@ -15,6 +15,8 @@
 </head>
 <body>
 <div class="backdrop" aria-hidden="true"></div>
+<!-- 干员立绘背景：必须放在 .shell 之外，否则会被 shell 的 transform + overflow:clip 限制在 1600×900 内，窗口比例变化时两侧露出大厅背景 -->
+<div class="roster-scene" id="roster-scene" aria-hidden="true" hidden><img id="roster-background" alt=""></div>
 <div class="shell">
 <header class="mast">
   <button class="profile" type="button" data-screen="profile" aria-label="查看用户资料">
@@ -45,7 +47,6 @@
   </section>
 </main>
 <main class="roster-layout" id="operators-screen" hidden>
-  <div class="roster-scene" aria-hidden="true"><img id="roster-background" alt=""></div>
   <section class="roster-details" aria-labelledby="roster-name">
     <div class="roster-copy">
       <div id="roster-role" class="roster-role"></div>
@@ -55,7 +56,7 @@
     </div>
     <button type="button" class="primary" id="confirm-operator" disabled>出战确认</button>
   </section>
-  <aside class="roster-picker" aria-label="干员列表"><div id="roster-list"></div></aside>
+  <aside class="roster-dock" aria-label="干员列表"><div id="roster-list" class="dock-track"></div></aside>
 </main>
 <main class="game-screen" id="other-screen" aria-labelledby="screen-title" hidden>
   <h1 id="screen-title"></h1><div id="screen-content"></div>
