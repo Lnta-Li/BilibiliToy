@@ -173,8 +173,9 @@
   gap: var(--dock-gap);
   min-width: 0;
   /* 顶部留出放大上浮的空间，左右留出首尾卡片放大的溢出空间（视觉上仍与内容对齐） */
-  margin-inline: -16px;
-  padding: var(--dock-head) 16px 16px;
+  --dock-bleed: 16px;
+  margin-inline: calc(var(--dock-bleed) * -1);
+  padding: var(--dock-head) var(--dock-bleed) 16px;
   /* 始终允许横向滚动：内容不足一屏时不会出现滚动条 */
   overflow-x: auto;
   overflow-y: hidden;

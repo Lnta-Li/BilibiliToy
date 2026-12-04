@@ -112,6 +112,8 @@ function measure() {
   // 顶部留白要容纳放大上浮，左右留白容纳放大推开
   const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 26 : 46));
   const padX = Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
+  // 首尾卡片放大时会向左右溢出，滚动容器两侧留出与卡片宽度匹配的空间，避免被裁切
+  const bleed = Math.ceil(DOCK.base * (DOCK.max - 1) / 2) + 6;
   // 排得下时整排居中，排不下时从左留白处开始（safe center 的行为）
   const contentWidth = count * DOCK.base + (count - 1) * DOCK.gap;
   const free = list.clientWidth - padX * 2 - contentWidth;
@@ -121,6 +123,7 @@ function measure() {
   list.style.setProperty('--dock-gap', DOCK.gap + 'px');
   list.style.setProperty('--dock-head', head + 'px');
   list.style.setProperty('--dock-pad-x', padX + 'px');
+  list.style.setProperty('--dock-bleed', bleed + 'px');
   retarget();
 }
 
