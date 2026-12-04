@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081611">
+<title>游戏后台 · 界面</title>
+<link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/site-interactions.js" defer></script>
+<script type="module" src="/admin.js"></script>
+</head>
+<body>
+<header class="admin-header">
+  <strong>游戏后台</strong>
+  <a href="/" target="_blank" rel="noopener">查看大厅</a>
+</header>
+<div class="admin-layout">
+  <aside class="admin-sidebar">
+    <nav aria-label="设置分类">
+      <a href="/admin" aria-current="page">界面</a>
+      <a href="/admin/operators">干员</a>
+      <a href="/admin/items">物品</a>
+    </nav>
+  </aside>
+  <main>
+    <h1>界面</h1>
+    <section class="setting-card" aria-labelledby="background-heading">
+      <div class="setting-preview">
+        <img id="background-preview" src="/media/lobby-background.jpg" alt="大厅背景预览">
+        <span id="preview-label">当前背景</span>
+      </div>
+      <form id="background-form">
+        <h2 id="background-heading">大厅背景</h2>
+        <label for="background-file">选择图片</label>
+        <input id="background-file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="background-help">
+        <p id="background-help">支持 JPG、PNG 和 WebP，最大 10 MB。大厅将按屏幕比例裁切。</p>
+        <button id="save-background" class="primary" disabled>保存背景</button>
+        <p id="save-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="setting-card setting-card--single" aria-labelledby="interface-heading">
+      <form id="interface-form">
+        <h2 id="interface-heading">界面显示</h2>
+        <p id="interface-help">游戏以 1600×900 为设计画布等比缩放适配窗口，比例不符时留出背景。颜色支持 RGBA 半透明写法，例如 rgba(128,128,128,0.5)。描边粗细按屏幕像素显示，不随缩放变化。</p>
+        <div class="setting-fields">
+          <label>整体尺寸比例（%）
+            <input id="ui-scale" type="number" min="50" max="200" step="1" value="100" required>
+          </label>
+          <div class="setting-field">
+            <span>空物品格背景色</span>
+            <div id="empty-cell-background"></div>
+          </div>
+          <div class="setting-field">
+            <span>空物品格描边色</span>
+            <div id="empty-cell-border-color"></div>
+          </div>
+          <label>描边粗细（px）
+            <input id="empty-cell-border-width" type="number" min="0" max="10" step="1" value="1" required>
+          </label>
+        </div>
+        <button id="save-interface" class="primary" disabled>保存界面设置</button>
+        <p id="interface-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+</div>
+</body>
+</html>

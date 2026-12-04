@@ -1,0 +1,15 @@
+{
+  "profile": {"name":"本地访客","coins":12400},
+  "maps": [
+    {"id":"inlet","name":"零号大坝","image":"media/maps/p7-m1-5.jpg","region":"河谷 · 水利设施","mode":"烽火地带","risk":"普通","description":"阿萨拉前国王委托哈夫克建造的大型水电工程，曾为全国供水供电。内乱使设施停摆，坝区如今由阿萨拉卫队控制。"},
+    {"id":"ridge","name":"巴克什","image":"media/maps/p7-m1-1.jpg","region":"海港 · 新城与老城","mode":"烽火地带","risk":"困难","description":"阿萨拉的重要港口与哈夫克总部所在地，市中心矗立着哈夫克尖塔。2035 年的冲突将城市分为两片，新城归哈夫克控制，老城由阿萨拉卫队占据。"},
+    {"id":"works","name":"航天基地","image":"media/maps/p7-m1-3.jpg","region":"航天城 · 发射设施","mode":"烽火地带","risk":"困难","description":"哈夫克接手阿萨拉旧航天中心后将其翻新。启用仪式遭遇袭击，此后安保升级，航天城成为集团的主要发射基地之一。"},
+    {"id":"prison","name":"潮汐监狱","image":"media/maps/p7-m1-2.jpg","region":"南部海域 · 岛屿监狱","mode":"烽火地带","risk":"困难","description":"哈夫克利用南部孤岛的潮汐条件建造了高安保监狱。各派囚犯在此聚集，流亡王子渡鸦被关押后，狱中开始酝酿暴动。"},
+    {"id":"valley","name":"长弓溪谷","image":"media/maps/p7-m1-4.jpg","region":"溪谷 · 森林与铁路","mode":"烽火地带","risk":"普通","description":"溪谷曾拥有沿水森林、铁路、码头和旅馆。哈夫克撤离大部分区域，只保留西北部设施，其余多由阿萨拉卫队占据。"},
+    {"id":"az3","name":"AZ3","image":"media/maps/p7-m1-6.jpg","region":"宝石湾 · 核能设施","mode":"烽火地带","risk":"困难","description":"宝石湾曾在内乱中发生核电站事故。哈夫克协助处理危机，随后为推进暗星计划在附近建成聚变电站，并将该地区扩建为核能实验基地。"}
+  ],
+  "packs": [
+    {"id":"light","name":"轻型行囊","slots":12},
+    {"id":"cargo","name":"货运背囊","slots":20}
+  ]
+}

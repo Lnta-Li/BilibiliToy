@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>游戏后台 · 干员</title>
+<link rel="stylesheet" href="/lobby.css"><link rel="stylesheet" href="/admin.css">
+<script src="/site-interactions.js" defer></script>
+<script type="module" src="/admin-operators.js"></script>
+</head><body>
+<header class="admin-header"><strong>游戏后台</strong><a href="/operators" target="_blank" rel="noopener">查看干员页</a></header>
+<div class="admin-layout">
+<aside class="admin-sidebar"><nav aria-label="设置分类"><a href="/admin">界面</a><a href="/admin/operators" aria-current="page">干员</a><a href="/admin/items">物品</a></nav></aside>
+<main>
+  <h1>干员</h1>
+  <div class="operator-admin">
+    <section class="operator-admin-list" aria-label="干员列表">
+      <button type="button" id="add-operator" class="primary" disabled>添加干员</button>
+      <div id="operator-records"></div>
+    </section>
+    <form id="operator-form" hidden>
+      <h2 id="record-title">干员资料</h2>
+      <div class="record-images"><img id="record-avatar" alt="头像预览" hidden><img id="record-background" alt="背景预览" hidden></div>
+      <div class="record-grid">
+        <label>代号<input name="name" maxlength="40" required></label>
+        <label>姓名<input name="fullName" maxlength="100" required></label>
+        <label>简称<input name="shortName" maxlength="40" required></label>
+        <label>兵种<select name="role" required></select></label>
+        <label>上传头像图片<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" aria-describedby="operator-image-help"></label>
+        <label>上传背景图片<input type="file" name="background" accept="image/jpeg,image/png,image/webp" aria-describedby="operator-image-help"></label>
+      </div>
+      <p id="operator-image-help">每张图片最大 10 MB，支持 JPG、PNG 和 WebP。选择图片后点「保存干员」。</p>
+      <label>背景介绍<textarea name="bio" maxlength="1600" rows="4" required></textarea></label>
+      <button type="submit" class="primary" id="save-operator">保存干员</button>
+    </form>
+    <p id="operator-status" role="status">正在加载干员…</p>
+  </div>
+</main></div>
+</body></html>

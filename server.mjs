@@ -1,0 +1,307 @@
+import { createServer } from 'node:http';
+import { readFileSync, existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { stat, open } from 'node:fs/promises';
+import { createAppearanceSettings } from './appearance.mjs';
+import { createOperators, roles } from './operators.mjs';
+import { operatorAsset, uploadOperatorImage, uploadMediaImage } from './operator-images.mjs';
+import { createInventory, itemAsset } from './inventory.mjs';
+import { defaultSecureAutoValue, hasValidSecureValue } from './public/inventory-model.js';
+
+const resolvePublic = name => new URL('./public/' + name, import.meta.url);
+const catalog = JSON.parse(readFileSync(resolvePublic('catalog.json'), 'utf8'));
+const db = new DatabaseSync(process.env.TOY_DB || fileURLToPath(new URL('./lobby.sqlite', import.meta.url)));
+const appearance = createAppearanceSettings(db);
+const operators = createOperators(db);
+const inventory = createInventory(db,{startingCoins:catalog.profile.coins});
+db.exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+const find = db.prepare('SELECT state FROM visitors WHERE id = ?');
+const save = db.prepare('INSERT INTO visitors VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
+const defaults = { map: catalog.maps[0].id, operator: 'red-wolf', pack: catalog.packs[0].id, squad: false, motion: true, secureAutoValue:defaultSecureAutoValue };
+const assets = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/operators', ['index.html', 'text/html; charset=utf-8']],
+  ['/operators.css', ['operators.css', 'text/css; charset=utf-8']],
+  ['/operators.js', ['operators.js', 'text/javascript; charset=utf-8']],
+  ['/inventory-model.js', ['inventory-model.js', 'text/javascript; charset=utf-8']],
+  ['/inventory.js', ['inventory.js', 'text/javascript; charset=utf-8']],
+  ['/inventory.css', ['inventory.css', 'text/css; charset=utf-8']],
+  ['/market-ui.js', ['market-ui.js', 'text/javascript; charset=utf-8']],
+  ['/market.css', ['market.css', 'text/css; charset=utf-8']],
+  ['/toast.js', ['toast.js', 'text/javascript; charset=utf-8']],
+  ['/item-menu.js', ['item-menu.js', 'text/javascript; charset=utf-8']],
+  ['/admin/items', ['admin-items.html', 'text/html; charset=utf-8']],
+  ['/admin/inventory-spacing', ['inventory-spacing.html', 'text/html; charset=utf-8']],
+  ['/admin-items.js', ['admin-items.js', 'text/javascript; charset=utf-8']],
+  ['/container-designer.js', ['container-designer.js', 'text/javascript; charset=utf-8']],
+  ['/admin/operators', ['admin-operators.html', 'text/html; charset=utf-8']],
+  ['/admin-operators.js', ['admin-operators.js', 'text/javascript; charset=utf-8']],
+  ['/admin', ['admin.html', 'text/html; charset=utf-8']],
+  ['/admin.css', ['admin.css', 'text/css; charset=utf-8']],
+  ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
+  ['/color-picker.js', ['color-picker.js', 'text/javascript; charset=utf-8']],
+  ['/lobby.js', ['lobby.js', 'text/javascript; charset=utf-8']],
+  ['/site-interactions.js', ['site-interactions.js', 'text/javascript; charset=utf-8']],
+  ['/lobby.css', ['lobby.css', 'text/css; charset=utf-8']],
+  ['/media/outpost.jpg', ['media/outpost.jpg', 'image/jpeg']],
+  ['/media/lobby-background.jpg', ['media/lobby-background.jpg', 'image/jpeg']],
+  ['/media/default-avatar.svg', ['media/default-avatar.svg', 'image/svg+xml']],
+  ['/media/background.mp4', ['media/background.mp4', 'video/mp4']],
+  ['/fonts/tactical.woff2', ['fonts/tactical.woff2', 'font/woff2']],
+  ['/icons/quality/q1.png', ['icons/quality/q1.png', 'image/png']],
+  ['/icons/quality/q2.png', ['icons/quality/q2.png', 'image/png']],
+  ['/icons/quality/q3.png', ['icons/quality/q3.png', 'image/png']],
+  ['/icons/quality/q4.png', ['icons/quality/q4.png', 'image/png']],
+  ['/icons/quality/q5.png', ['icons/quality/q5.png', 'image/png']],
+  ['/icons/quality/q6.png', ['icons/quality/q6.png', 'image/png']],
+  ['/icons/quality/q7.png', ['icons/quality/q7.png', 'image/png']],
+  ['/icons/quality/dazzling_bg.webp', ['icons/quality/dazzling_bg.webp', 'image/webp']],
+  ['/icons/quality/dazzling_frame.webp', ['icons/quality/dazzling_frame.webp', 'image/webp']],
+  ['/icons/gold-icon.png', ['icons/gold-icon.png', 'image/png']],
+  ['/slot-placeholder/helmet.png', ['slot-placeholder/helmet.png', 'image/png']],
+  ['/slot-placeholder/armor.png', ['slot-placeholder/armor.png', 'image/png']],
+  ['/slot-placeholder/chest.png', ['slot-placeholder/chest.png', 'image/png']],
+  ['/slot-placeholder/bag.png', ['slot-placeholder/bag.png', 'image/png']],
+  ['/slot-placeholder/pistol.png', ['slot-placeholder/pistol.png', 'image/png']],
+  ['/slot-placeholder/weapon.png', ['slot-placeholder/weapon.png', 'image/png']],
+  ['/safebox/1x2.png', ['safebox/1x2.png', 'image/png']],
+  ['/safebox/2x2.png', ['safebox/2x2.png', 'image/png']],
+  ['/safebox/2x3.png', ['safebox/2x3.png', 'image/png']],
+  ['/safebox/3x3.png', ['safebox/3x3.png', 'image/png']]
+]);
+for (const map of catalog.maps) assets.set('/' + map.image, [map.image, 'image/jpeg']);
+const player = 'https://player.bilibili.com/player.html?bvid=BV1sKxQ6nEiL&page=1&autoplay=1&muted=1&danmaku=0&controls=0&loop=1&high_quality=1';
+const port = Number(process.env.PORT || 8094);
+const host = process.env.HOST || '127.0.0.1';
+const json = (res, status, body) => {
+  res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'});
+  res.end(JSON.stringify(body));
+};
+const adminSettingsPath = '/api/admin/settings/appearance';
+const adminHosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map(name => name + ':' + port));
+const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+function isLocalAdmin(req) {
+  return loopbackAddresses.has(req.socket.remoteAddress) && adminHosts.has(req.headers.host?.toLowerCase());
+}
+
+function isLocalWrite(req) {
+  return req.headers['sec-fetch-site'] !== 'cross-site'
+    && (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host);
+}
+
+function visitorFor(req,res) {
+  const token = req.headers.cookie?.match(/(?:^|; *)toy_guest=([a-f0-9-]{36})(?:;|$)/)?.[1];
+  const row = token && find.get(token);
+  if (row) return {id:token,state:JSON.parse(row.state)};
+  const id = randomUUID();
+  save.run(id,JSON.stringify(defaults));
+  res.setHeader('Set-Cookie','toy_guest='+id+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000');
+  return {id,state:defaults};
+}
+
+async function readJson(req,limit) {
+  if (req.headers['content-type']?.split(';')[0]!=='application/json') return {status:415,error:'请求格式不受支持。'};
+  const chunks=[];
+  let size=0;
+  for await (const chunk of req.iterator({destroyOnReturn:false})) {
+    size+=chunk.length;
+    if (size>limit) {
+      req.resume();
+      return {status:413,error:'请求内容过长。'};
+    }
+    chunks.push(chunk);
+  }
+  try {return {value:JSON.parse(Buffer.concat(chunks))};}
+  catch {return {status:400,error:'JSON 格式无效。'};}
+}
+
+createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const {pathname:path}=url;
+    const adminRoute = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/');
+    if (adminRoute && !isLocalAdmin(req)) return json(res, 403, {error:'后台仅可通过本机打开。'});
+    if (path==='/api/admin/item-images' && req.method==='POST') {
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台上传。'});
+      const {status,...result}=await uploadMediaImage(req,'media/items/');
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/item-colors') {
+      if (req.method==='GET') return json(res,200,inventory.style());
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=inventory.saveColors(body.value);
+      return json(res,status,result);
+    }
+    const itemRoute=/^\/api\/admin\/items(?:\/([a-z0-9-]+))?$/.exec(path);
+    if (itemRoute) {
+      const id=itemRoute[1];
+      if (!id && req.method==='GET') return json(res,200,{items:inventory.definitions()});
+      const importing=id==='import' && req.method==='POST';
+      if (!importing && !(id ? req.method==='PUT' : req.method==='POST')) return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,importing ? 2*1024*1024 : 32768);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=importing ? inventory.import(body.value) : inventory.save(body.value,id);
+      return json(res,status,result);
+    }
+    if (path==='/api/market') {
+      if (req.method!=='GET') return json(res,405,{error:'请求方法不受支持。'});
+      if (url.searchParams.has('mine')) return json(res,200,inventory.marketAccount(visitorFor(req,res).id));
+      const {status,...result}=inventory.market(url.searchParams.get('item'));
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/market-settings') {
+      if (req.method==='GET') return json(res,200,inventory.marketSettings());
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=inventory.saveMarketSettings(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/transfer-rules') {
+      if (req.method==='GET') return json(res,200,inventory.transferRules());
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,8192);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=inventory.saveTransferRules(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/inventory') {
+      if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res).id));
+      if (req.method!=='PATCH') return json(res,405,{error:'请求方法不受支持。'});
+      if (req.headers['sec-fetch-site']==='cross-site') return json(res,403,{error:'请从游戏内操作。'});
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const visitor=visitorFor(req,res);
+      const savedValue=visitor.state.secureAutoValue;
+      const {status,...result}=inventory.act(visitor.id,body.value,{secureAutoValue:hasValidSecureValue(savedValue)?savedValue:defaultSecureAutoValue});
+      return json(res,status,result);
+    }
+    if (path === '/admin/') {
+      res.writeHead(302, {Location:'/admin'}).end();
+      return;
+    }
+    if (path === adminSettingsPath && req.method === 'GET') return json(res, 200, appearance.read());
+    if (path === adminSettingsPath + '/lobby-background' && req.method === 'PUT') {
+      if (!isLocalWrite(req)) {
+        return json(res, 403, {error:'请从本机后台上传。'});
+      }
+      return await appearance.upload(req, res, json);
+    }
+    if (path === adminSettingsPath + '/interface' && req.method === 'PUT') {
+      if (!isLocalWrite(req)) return json(res, 403, {error:'请从本机后台保存。'});
+      const body = await readJson(req, 4096);
+      if (body.error) return json(res, body.status, {error:body.error});
+      const {status, ...result} = appearance.saveInterface(body.value);
+      return json(res, status, result);
+    }
+    if (path === '/api/admin/operator-images' && req.method === 'POST') {
+      if (!isLocalWrite(req)) return json(res, 403, {error:'请从本机后台上传。'});
+      const {status, ...result} = await uploadOperatorImage(req);
+      return json(res, status, result);
+    }
+    const operatorRoute = /^\/api\/admin\/operators(?:\/([a-z0-9-]+))?$/.exec(path);
+    if (operatorRoute) {
+      const id = operatorRoute[1];
+      if (!id && req.method === 'GET') return json(res, 200, {operators:operators.list(), roles});
+      if (!(id ? req.method === 'PUT' : req.method === 'POST')) return json(res, 405, {error:'请求方法不受支持'});
+      if (!isLocalWrite(req)) return json(res, 403, {error:'请从本机后台保存。'});
+      if (req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, {error:'请求格式不受支持'});
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req.iterator({destroyOnReturn:false})) {
+        size += chunk.length;
+        if (size > 32768) {
+          req.resume();
+          return json(res, 413, {error:'干员资料过长。'});
+        }
+        chunks.push(chunk);
+      }
+      let value;
+      try { value = JSON.parse(Buffer.concat(chunks)); } catch { return json(res, 400, {error:'请求格式无效'}); }
+      const {status, ...result} = operators.save(value, id);
+      return json(res, status, result);
+    }
+    if (path === appearance.mediaPath && ['GET','HEAD'].includes(req.method)) return appearance.serve(req, res, json);
+    if (path === '/api/lobby') {
+      const roster = operators.list();
+      if (req.method !== 'GET' && req.method !== 'PATCH') return json(res, 405, {error:'请求方法不受支持'});
+      let update;
+      if (req.method === 'PATCH') {
+        if (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, {error:'请求格式不受支持'});
+        const chunks = [];
+        let bytes = 0;
+        for await (const chunk of req) {
+          bytes += chunk.length;
+          if (bytes > 4096) return json(res, 413, {error:'请求过大'});
+          chunks.push(chunk);
+        }
+        try { update = JSON.parse(Buffer.concat(chunks)); } catch { return json(res, 400, {error:'请求格式无效'}); }
+        if (!update || Array.isArray(update) || typeof update !== 'object') return json(res, 400, {error:'请求格式无效'});
+        const available = {map: catalog.maps, operator: roster, pack: catalog.packs};
+        for (const [key,value] of Object.entries(update)) {
+          const options = Object.hasOwn(available, key) ? available[key] : null;
+          const valid = options ? options.some(item => item.id === value)
+            : key==='secureAutoValue' ? hasValidSecureValue(value)
+            : ['squad','motion'].includes(key) && typeof value === 'boolean';
+          if (!valid) return json(res, 400, {error:'大厅设置无效'});
+        }
+      }
+      const visitor=visitorFor(req,res);
+      const state = {...defaults,...visitor.state,...update};
+      if (!roster.some(item => item.id === state.operator)) state.operator = defaults.operator;
+      if (update) save.run(visitor.id,JSON.stringify(state));
+      return json(res, 200, {catalog:{...catalog, profile:{...catalog.profile,coins:inventory.balance(visitor.id)}, operators:roster}, state, appearance: appearance.read(), background: existsSync(resolvePublic('media/background.mp4')) ? 'media/background.mp4' : player});
+    }
+    if (!['GET','HEAD'].includes(req.method)) return json(res, 405, {error:'请求方法不受支持'});
+    const asset = assets.get(path) ?? operatorAsset(path.slice(1)) ?? itemAsset(path.slice(1));
+    if (!asset) return json(res, 404, {error:'没有找到资源'});
+    const location = resolvePublic(asset[0]);
+    const info = await stat(location);
+    const range = path.endsWith('.mp4') && req.headers.range;
+    let start = 0;
+    let end = info.size - 1;
+    if (range) {
+      const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (parts && parts[1]) {
+        start = Number(parts[1]);
+        end = parts[2] ? Math.min(end, Number(parts[2])) : end;
+      } else if (parts?.[2]) {
+        start = Math.max(0, info.size - Number(parts[2]));
+      } else {
+        start = info.size;
+      }
+      if (start > end) {
+        res.writeHead(416, {'Content-Range': 'bytes */' + info.size}).end();
+        return;
+      }
+      res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + info.size);
+    }
+    if (path.endsWith('.mp4')) res.setHeader('Accept-Ranges', 'bytes');
+    const file = req.method !== 'HEAD' && info.size ? await open(location) : null;
+    res.writeHead(range ? 206 : 200, {'Content-Type': asset[1], 'Content-Length': end - start + 1, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'});
+    if (file) {
+      const stream = file.createReadStream({start, end});
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      stream.pipe(res);
+    } else res.end();
+  } catch (error) {
+    if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 500, {error:'资源暂不可用'});
+    else res.destroy();
+  }
+}).listen(port, host, () => console.log('Lobby ready at http://' + host + ':' + port));
+
+setInterval(()=>{
+  try {inventory.marketTick();}
+  catch(error) {console.error('Market tick failed:',error.message);}
+},1000).unref();
+

@@ -1,0 +1,19 @@
+.roster-scene{position:fixed;inset:0;z-index:-1;background:var(--base)}
+.roster-scene img{width:100%;height:100%;object-fit:cover;object-position:54% center}
+.roster-scene img:not([src]){visibility:hidden}
+.roster-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--base),#081611ad 32%,#08161110 58%,#08161125 78%,var(--veil)),linear-gradient(0deg,var(--base),transparent 58%)}
+.roster-layout{min-height:0;display:grid;grid-template-columns:420px minmax(0,1fr) 272px;grid-template-rows:minmax(0,1fr);gap:20px;padding-block:22px}
+.roster-details{display:flex;flex-direction:column;align-items:flex-start;align-self:start;min-width:0;min-height:0;max-height:100%;padding:16px 16px 8px;border-left:calc(var(--hairline) * 2) solid var(--accent);background:linear-gradient(90deg,var(--veil),transparent)}
+.roster-copy{width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.roster-role{font-weight:700;color:var(--accent)}
+.roster-details h1{margin:7px 0 0;font-size:74px;line-height:1.06}
+.roster-details h2{font-size:15px;margin:16px 0 4px;color:var(--muted)}
+.roster-details p{margin:0;line-height:1.55}
+#roster-identity{margin-top:8px;font-weight:650}
+#confirm-operator{flex:none;margin-top:18px;padding:0 16px;font-weight:700}
+#confirm-operator:disabled{opacity:.5;cursor:default}
+.roster-picker{grid-column:3;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--edge) var(--base);background:var(--veil);border:var(--hairline) solid var(--line);padding:6px}
+#roster-list{display:grid;gap:6px}
+.roster-option{display:block;width:100%;padding:0;min-height:44px;background:var(--surface);overflow:hidden}
+.roster-option img{display:block;width:100%;height:auto}
+.roster-option[aria-pressed=true]{border-color:var(--accent);background:var(--surface-hover)}

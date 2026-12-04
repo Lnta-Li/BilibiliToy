@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>物品格间距对比</title>
+  <link rel="stylesheet" href="/lobby.css">
+  <link rel="stylesheet" href="/inventory.css">
+  <script src="/site-interactions.js" defer></script>
+  <style>
+    body { background: #10171d; }
+    .spacing-preview { display: block; max-width: 920px; margin: auto; padding: 24px 12px; }
+    .spacing-preview h1 { margin: 0 0 8px; font-size: 23px; }
+    .spacing-preview p { margin: 0 0 16px; color: var(--inv-text-dim); }
+    .spacing-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .spacing-option { min-width: 0; padding: 10px; border: 1px solid var(--inv-line); border-radius: 8px; background: var(--inv-panel); }
+    .spacing-option .depot-bar { margin-bottom: 10px; }
+    .spacing-grid { overflow-x: auto; padding: 0 1px 3px 0; }
+    .spacing-inset { --inv-item-start: 3px; --inv-item-end: 3px; }
+    .spacing-overlap { --inv-item-start: 0px; --inv-item-end: -1px; }
+    @media (max-width: 860px) { .spacing-options { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="inventory-screen spacing-preview">
+    <h1>物品格间距对比</h1>
+    <p>两边使用相同物品。把鼠标移到物品上，可同时比较悬浮描边。</p>
+    <div class="spacing-options">
+      <section class="spacing-option spacing-inset">
+        <header class="depot-bar"><h2 class="depot-bar-title">A · 向内收边</h2><span class="depot-bar-count">相邻间距 6 px</span></header>
+        <div class="spacing-grid"></div>
+      </section>
+      <section class="spacing-option spacing-overlap">
+        <header class="depot-bar"><h2 class="depot-bar-title">B · 边缘重叠</h2><span class="depot-bar-count">相邻重叠 1 px</span></header>
+        <div class="spacing-grid"></div>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import {defaultQualityColors,defaultItemHover} from '/inventory-model.js';
+
+    const samples=[
+      {name:'安全箱 2×3',image:'safe-2x3',quality:'1',ink:'#c4c4c2',x:0,y:0,width:2,height:2},
+      {name:'安全箱 2×2',image:'safe-2x2',quality:'1',ink:'#c4c4c2',x:2,y:0,width:2,height:2},
+      {name:'DRC先进侦察胸挂',image:'11070004003',quality:'4',ink:'#9a71dc',x:4,y:0,width:2,height:2},
+      {name:'HMP特勤防弹衣',image:'11050004007',quality:'4',ink:'#9a71dc',x:0,y:2,width:3,height:4,stat:'80.0/80.0'},
+      {name:'HA-2重型防弹衣',image:'11050006002',quality:'6',ink:'#da5758',x:3,y:2,width:4,height:4,stat:'115.0/115.0'}
+    ];
+    const preview=document.querySelector('.spacing-preview');
+    const [settings,appearance]=await Promise.all(['/api/admin/item-colors','/api/admin/settings/appearance'].map(async path=>{
+      try {
+        const response=await fetch(path);
+        return response.ok ? await response.json() : {};
+      } catch { return {}; }
+    }));
+    const {colors=defaultQualityColors,itemHover=defaultItemHover}=settings;
+    const emptyCell=appearance.ui?.emptyCell;
+    if (emptyCell) {
+      preview.style.setProperty('--inv-cell-bg',emptyCell.background);
+      preview.style.setProperty('--inv-cell-border-color',emptyCell.borderColor);
+      preview.style.setProperty('--inv-cell-border-width',emptyCell.borderWidth+'px');
+    }
+    preview.style.setProperty('--inv-item-hover-brightness',itemHover.brightness);
+    preview.style.setProperty('--inv-item-hover-border',itemHover.borderWidth+'px');
+
+    const grid=document.createElement('div');
+    grid.className='inv-grid';
+    grid.style.setProperty('--cols',7);
+    grid.style.setProperty('--rows',6);
+    for (let y=0;y<6;y++) {
+      for (let x=0;x<7;x++) {
+        const cell=document.createElement('button');
+        cell.type='button';
+        cell.className='inv-cell';
+        cell.tabIndex=-1;
+        cell.style.left=x*56+'px';
+        cell.style.top=y*56+'px';
+        cell.setAttribute('aria-label',`第 ${y+1} 行第 ${x+1} 格`);
+        grid.append(cell);
+      }
+    }
+    for (const sample of samples) {
+      const tile=document.createElement('button');
+      tile.type='button';
+      tile.className='inv-tile';
+      tile.dataset.quality=sample.quality;
+      tile.style.setProperty('--quality-ink',sample.ink);
+      tile.style.setProperty('--item-quality','linear-gradient(155deg, #ffffff0c, transparent 48%, #00000036), '+colors[sample.quality]);
+      for (const [property,value] of Object.entries({left:sample.x,top:sample.y,width:sample.width,height:sample.height})) {
+        tile.style.setProperty('--tile-'+property,value*56+'px');
+      }
+      const image=new Image();
+      image.src='/media/items/reference/'+sample.image+'.webp';
+      image.alt='';
+      const label=document.createElement('span');
+      label.className='inv-tile-name';
+      const name=document.createElement('span');
+      name.textContent=sample.name;
+      label.append(name);
+      tile.append(image,label);
+      if (sample.stat) {
+        const stat=document.createElement('span');
+        stat.className='inv-tile-stat';
+        stat.dataset.stat='durability';
+        stat.textContent=sample.stat;
+        tile.append(stat);
+      }
+      grid.append(tile);
+    }
+    for (const target of document.querySelectorAll('.spacing-grid')) target.append(grid.cloneNode(true));
+  </script>
+</body>
+</html>

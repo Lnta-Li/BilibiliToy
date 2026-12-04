@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>游戏后台 · 物品</title><link rel="stylesheet" href="/lobby.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/inventory.css">
+<script src="/site-interactions.js" defer></script>
+<script type="module" src="/admin-items.js"></script>
+</head><body>
+<header class="admin-header"><strong>游戏后台</strong><a href="/#storage" target="_blank" rel="noopener">查看仓库</a></header>
+<div class="admin-layout">
+<aside class="admin-sidebar"><nav aria-label="设置分类"><a href="/admin">界面</a><a href="/admin/operators">干员</a><a href="/admin/items" aria-current="page">物品</a></nav></aside>
+<main>
+<h1>物品</h1>
+<details class="item-color-settings">
+  <summary>格子样式</summary>
+  <form id="item-color-form">
+    <div id="item-color-fields"></div>
+    <label class="item-gap-field">容器分区间距（px）<input name="containerGap" type="number" min="0" max="20" step="1" required></label>
+    <label class="item-gap-field">物品格间距（px）<input name="itemGap" type="number" min="0" max="20" step="1" required></label>
+    <label class="item-gap-field">物品悬浮亮度（倍）<input name="itemHoverBrightness" type="number" min="1" max="3" step="0.01" value="1.2" required></label>
+    <label class="item-gap-field">物品悬浮描边（px）<input name="itemHoverBorderWidth" type="number" min="1" max="6" step="1" value="2" required></label>
+    <p>点击「保存样式」后应用到仓库。悬浮描边仅在物品上显示。</p>
+    <p><a href="/admin/inventory-spacing" target="_blank" rel="noopener">比较物品格间距</a></p>
+    <button type="submit" class="primary" disabled>保存样式</button>
+    <p id="item-color-status" role="status"></p>
+  </form>
+</details>
+<details class="item-color-settings">
+  <summary>交易行设置</summary>
+  <form id="market-settings-form">
+    <label class="item-gap-field">出售单价步进（%）<input name="stepPercent" type="number" min="1" max="50" step="1" required></label>
+    <button type="submit" class="primary" disabled>保存交易行设置</button>
+    <p id="market-settings-status" role="status"></p>
+  </form>
+</details>
+<details class="item-color-settings">
+  <summary>物品转移规则</summary>
+  <form id="transfer-rules-form">
+    <p>从右侧容器转入时，先尝试空装备槽，再按下表的容器顺序放置。玩家的安全箱价值设置可提前尝试安全箱。</p>
+    <div class="transfer-table-scroll">
+      <table class="transfer-table">
+        <thead><tr><th scope="col">物品类型</th><th scope="col">优先 1</th><th scope="col">优先 2</th><th scope="col">优先 3</th><th scope="col">优先 4</th><th scope="col">允许放入安全箱</th></tr></thead>
+        <tbody id="transfer-rule-rows"></tbody>
+      </table>
+    </div>
+    <button type="submit" class="primary" disabled>保存转移规则</button>
+    <p id="transfer-rules-status" role="status"></p>
+  </form>
+</details>
+<div class="operator-admin item-admin">
+  <section class="operator-admin-list"><div class="item-admin-actions"><button id="item-add" type="button" class="primary">添加物品</button><button id="item-export" type="button">导出 JSON</button><label>批量导入 JSON<input type="file" id="item-import" accept=".json,application/json"></label><input type="search" id="item-search" placeholder="搜索物品" aria-label="搜索物品"></div><div id="item-records"></div></section>
+  <form id="operator-form" hidden>
+    <h2 id="item-title">物品资料</h2>
+    <p id="item-source"></p>
+    <div class="record-grid">
+      <label>名称<input name="title" required maxlength="80"></label>
+      <label>属性模板<select name="type"></select></label>
+      <label id="item-grade-label">品质<select name="grade"></select></label>
+      <label>占用宽度<input type="number" name="width" required min="1" max="9" step="1"></label>
+      <label>占用高度<input type="number" name="height" required min="1" max="12" step="1"></label>
+      <label>估值<input type="number" name="value" required min="0" max="1000000000" step="1"></label>
+      <label>上传图标<input type="file" name="icon" accept="image/jpeg,image/png,image/webp"></label>
+    </div>
+    <img id="item-preview" hidden alt="物品图标预览" width="68" height="68">
+    <div id="item-attributes" class="record-grid"></div>
+    <section id="item-container" hidden>
+      <h3>容器设计器</h3>
+      <div class="designer-actions">
+        <button type="button" id="container-add">添加区块</button>
+        <button type="button" id="container-center">同行居中</button>
+      </div>
+      <p>拖动区块摆放，位置按半格吸附。选中区块可精确调整位置和尺寸。</p>
+      <div class="designer-scroll"><div id="item-grid-preview" aria-label="容器格子预览"></div></div>
+      <fieldset id="container-properties">
+        <legend id="container-block-title">区块</legend>
+        <div class="record-grid">
+          <label>横向位置<input id="block-x" type="number" min="0" max="15.5" step="0.5"></label>
+          <label>纵向位置<input id="block-y" type="number" min="0" max="119.5" step="0.5"></label>
+          <label>宽（格）<input id="block-width" type="number" min="1" max="16" step="1"></label>
+          <label>高（格）<input id="block-height" type="number" min="1" max="120" step="1"></label>
+        </div>
+        <button type="button" id="container-remove">移除区块</button>
+      </fieldset>
+      <p id="container-design-status" role="status"></p>
+    </section>
+    <button type="submit" class="primary">保存物品</button>
+  </form>
+  <p id="operator-status" role="status"></p>
+</div>
+</main></div></body></html>
