@@ -41,14 +41,42 @@ export const slots = {
   helmet:['头盔','helmet'], armor:['护甲','armor'], primary:['主武器 1','rifle'],
   secondary:['主武器 2','rifle'], sidearm:['副武器','sidearm'], melee:['近战武器','melee'],
   rig:['胸挂','rig'], backpack:['背包','backpack'], secure:['安全箱','secure'],
-  warehouse:['仓库','warehouse'], expansion:['拓展仓库','expansion']
 };
 export const wornSlots = ['helmet','armor','primary','secondary','sidearm','melee','rig','backpack','secure'];
 export const carriedAreas = ['rig','pockets','backpack','secure'];
-export const storedAreas = ['warehouse','expansion'];
+export const isWarehouseItem = type => type==='warehouse'||type==='expansion';
+export const warehouseCategories = {
+  weapons:{label:'武器仓库',allowed:['rifle','sidearm','melee','attachment']},
+  ammo:{label:'子弹仓库',allowed:['ammunition']},
+  equipment:{label:'装备仓库',allowed:['helmet','armor','rig','backpack','secure']},
+  medical:{label:'药品仓库',allowed:['repair','medicine','supply']},
+  keys:{label:'钥匙卡仓库',allowed:['key']},
+  collectibles:{label:'收集品仓库',allowed:['collectible','mandel']}
+};
+export const storedAreas = Object.keys(warehouseCategories);
+export const defaultWarehouses = Object.fromEntries(Object.entries(warehouseCategories).map(
+  ([area,{allowed}])=>[area,{allowed,grid:{columns:9,rows:12}}]));
+export const warehouseUpgradeRows=3;
+export const warehouseMaxRows=120;
+export const warehouseUpgradeBlock='Z';
+
+export function warehouseGrid(area,settings=defaultWarehouses,upgrades={}) {
+  const base=Object.hasOwn(warehouseCategories,area) ? settings[area].grid : null;
+  if (!base) return null;
+  const rows=Math.min(warehouseMaxRows,base.rows+(upgrades[area] ?? 0)*warehouseUpgradeRows);
+  if (!base.pattern || rows===base.rows) return {...base,rows};
+  const pattern=[...base.pattern,...Array(rows-base.rows).fill(warehouseUpgradeBlock.repeat(base.columns))];
+  return {...base,rows,pattern};
+}
+
+export function inventoryGrid(settings,upgrades) {
+  return (items,defs,area)=>storedAreas.includes(area)
+    ? warehouseGrid(area,settings,upgrades)
+    : getArea(items,defs,area);
+}
 export const pockets = {columns:5,rows:1,pattern:['ABCDE']};
 export const defaultSecureAutoValue = 15000;
-export const transferTypes=Object.keys(types).filter(type=>!storedAreas.includes(type));
+export const transferTypes=Object.keys(types).filter(type=>!isWarehouseItem(type));
 export const defaultSecureTypes=['ammunition','medicine','repair','supply','attachment','key','mandel','collectible'];
 const quickAccessTypes=new Set(['ammunition','medicine','repair','supply']);
 const smallLootTypes=new Set(['attachment','key','mandel','collectible']);
@@ -63,7 +91,8 @@ export function hasValidSecureValue(value) {
   return Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
 }
 
-export function canPlaceInArea(definition,area,allowed=defaultSecureTypes,from=null) {
+export function canPlaceInArea(definition,area,allowed=defaultSecureTypes,from=null,warehouses=defaultWarehouses) {
+  if (Object.hasOwn(warehouseCategories,area)) return warehouses[area].allowed.includes(definition.type);
   return area!=='secure'||from?.area==='secure'||allowed.includes(definition.type);
 }
 
@@ -138,8 +167,9 @@ export function shape(type, value) {
 }
 
 export function getArea(items, definitions, area) {
+  if (storedAreas.includes(area)) return warehouseGrid(area);
   if (area==='pockets') return pockets;
-  if (![...carriedAreas,...storedAreas].includes(area)) return null;
+  if (!carriedAreas.includes(area)) return null;
   const container = items.find(item => item.at.slot===area);
   return definitions.get(container?.item)?.grid ?? null;
 }
@@ -185,11 +215,11 @@ export function firstFree(items, definitions, item, area, rotated=false,getGrid=
 }
 
 export function validInventory(items,definitions,getGrid=getArea) {
-  return items.some(item=>item.at.slot==='warehouse') && items.every(item=>fits(items,definitions,item,item.at,getGrid));
+  return items.every(item=>fits(items,definitions,item,item.at,getGrid));
 }
 
 export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
-  getGrid=getArea,validate=validInventory,fallbackArea='warehouse'
+  getGrid=getArea,validate=validInventory,fallbackAreas=storedAreas,warehouses=defaultWarehouses
 }={}) {
   const item=items.find(entry=>entry.id===action.id);
   if (!item) throw new Error('该物品已不在当前位置。');
@@ -203,8 +233,8 @@ export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
   } else {
     throw new Error('请选择有效的装备槽或格子。');
   }
-  if (!canPlaceInArea(defs.get(item.item),target.area,secureAllowed,from)) {
-    throw new Error('这种物品不能放入安全箱。');
+  if (!canPlaceInArea(defs.get(item.item),target.area,secureAllowed,from,warehouses)) {
+    throw new Error(target.area==='secure'?'这种物品不能放入安全箱。':'该分类仓库不接收这种物品。');
   }
   if (from.slot && from.slot!==target.slot && items.some(entry=>entry.at.area===from.slot)) {
     throw new Error('请先清空要卸下的容器。');
@@ -214,8 +244,16 @@ export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
   const movedAside=displaced ? {...displaced,at:from} : null;
   const planned=items.map(entry=>entry===item ? moved : entry===displaced ? movedAside : entry);
   if (displaced) {
-    if (!canPlaceInArea(defs.get(displaced.item),from.area,secureAllowed,displaced.at) || !fits(planned,defs,movedAside,from,getGrid)) {
-      movedAside.at=firstFree(planned,defs,movedAside,fallbackArea,false,getGrid);
+    if (!canPlaceInArea(defs.get(displaced.item),from.area,secureAllowed,displaced.at,warehouses) || !fits(planned,defs,movedAside,from,getGrid)) {
+      movedAside.at=null;
+      for (const area of fallbackAreas) {
+        if (!canPlaceInArea(defs.get(displaced.item),area,secureAllowed,displaced.at,warehouses)) continue;
+        // Keep the displaced entry out of the grid until its new position is chosen.
+        const remaining=planned.filter(entry=>entry!==movedAside);
+        movedAside.at=firstFree(remaining,defs,movedAside,area,false,getGrid)
+          ?? firstFree(remaining,defs,movedAside,area,true,getGrid);
+        if (movedAside.at) break;
+      }
       if (!movedAside.at) throw new Error('没有足够空间收纳换下的装备。');
     }
   }

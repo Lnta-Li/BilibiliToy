@@ -6,7 +6,9 @@ export function createInventoryActions({
   rules=defaultTransferRules,
   secureAutoValue=defaultSecureAutoValue,
   getGrid=getArea,
-  validate=validInventory
+  validate=validInventory,
+  warehouses,
+  preferredArea
 }={}) {
   const {priorities,secureAllowed}=rules;
   const getItem=(items,id)=>{
@@ -16,7 +18,7 @@ export function createInventoryActions({
   };
   const suitableSlots=definition=>equippedSlots.filter(slot=>slots[slot][1]===definition.type);
   const emptySlot=(items,definition)=>suitableSlots(definition).find(slot=>!items.some(entry=>entry.at.slot===slot));
-  const move=(items,defs,item,target)=>relocate(items,defs,{id:item.id,...target},secureAllowed,{getGrid,validate,fallbackArea:outsideAreas[0]});
+  const move=(items,defs,item,target)=>relocate(items,defs,{id:item.id,...target},secureAllowed,{getGrid,validate,fallbackAreas:outsideAreas,warehouses});
 
   function findSpace(items,defs,item,area) {
     const rotated=!!item.at.rotated;
@@ -49,10 +51,11 @@ export function createInventoryActions({
         const slot=emptySlot(items,definition);
         if (slot) return move(items,defs,item,{slot});
       }
-      const destinations=receiving ? (priorities[definition.type] ?? carriedAreas) : outsideAreas;
+      const destinations=receiving ? (priorities[definition.type] ?? carriedAreas)
+        : outsideAreas.includes(preferredArea) ? [preferredArea,...outsideAreas.filter(area=>area!==preferredArea)] : outsideAreas;
       for (const area of destinations) {
         if (autoSecure&&area==='secure') continue;
-        if (!canPlaceInArea(definition,area,secureAllowed)) continue;
+        if (!canPlaceInArea(definition,area,secureAllowed,null,warehouses)) continue;
         const at=findSpace(items,defs,item,area);
         if (at) return move(items,defs,item,at);
       }

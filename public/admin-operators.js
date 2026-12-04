@@ -39,6 +39,7 @@ function edit(operator) {
   }
   for (const button of records.children) button.setAttribute('aria-pressed',String(button.dataset.id === active));
   status.textContent = '';
+  status.dataset.error = 'false';
   form.hidden = false;
 }
 
@@ -71,10 +72,12 @@ for (const key of imageFields) {
       input.value = '';
       preview(key,null,saved);
       status.textContent = '请选择 10 MB 以内的 JPG、PNG 或 WebP 图片。';
+      status.dataset.error = 'true';
       return;
     }
     preview(key,file,saved);
     status.textContent = '';
+    status.dataset.error = 'false';
   });
 }
 
@@ -106,6 +109,7 @@ form.addEventListener('submit',async event => {
   $('add-operator').disabled = true;
   for (const key of imageFields) form.elements[key].disabled = true;
   status.textContent = '正在保存…';
+  status.dataset.error = 'false';
   try {
     for (const [index,key] of imageFields.entries()) {
       entry[key] = files[index] ? await uploadImage(files[index]) : saved?.[key];
@@ -120,9 +124,11 @@ form.addEventListener('submit',async event => {
     saving = false;
     edit(operator);
     renderList();
+    status.dataset.error = 'false';
     status.textContent = '已保存，选择页下次打开时会加载新资料。';
   } catch(error) {
     status.textContent = error.message || '保存失败，请重试。';
+    status.dataset.error = 'true';
   } finally {
     saving = false;
     $('save-operator').disabled = false;
@@ -142,5 +148,6 @@ try {
   $('add-operator').disabled = false;
 } catch {
   status.textContent = '干员列表加载失败，请刷新后重试。';
+  status.dataset.error = 'true';
 }
 

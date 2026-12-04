@@ -1,4 +1,4 @@
-import {types,slots,carriedAreas,transferTypes,qualities,isWeapon,qualityOf,defaultItemGap,defaultItemHover} from './inventory-model.js';
+import {types,slots,carriedAreas,transferTypes,warehouseCategories,qualities,isWeapon,qualityOf,defaultItemGap,defaultItemHover} from './inventory-model.js';
 import {openContainer,readContainer} from './container-designer.js';
 import {createColorPicker} from './color-picker.js';
 const $=id=>document.getElementById(id);
@@ -12,6 +12,7 @@ let busy=false;
 let previewUrl;
 let itemLimit=100;
 const endpoint='/api/admin/items';
+const deleteButton=$('item-delete');
 const colorEndpoint='/api/admin/item-colors';
 const colorForm=$('item-color-form');
 
@@ -22,7 +23,7 @@ async function request(path,options) {
   return result;
 }
 const send=(path,method,data)=>request(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-const display=message=>{status.textContent=message;};
+const display=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
 function thumbnail(file) {
   if(previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl=file ? URL.createObjectURL(file) : undefined;
@@ -49,12 +50,13 @@ function template(item) {
     target.append(row);
   }
   $('item-container').hidden=!details.container;
-  if(details.container) openContainer(type,item?.grid ?? {columns:type==='warehouse'?9:3,rows:type==='warehouse'?72:3});
+  if(details.container) openContainer(type,item?.grid ?? {columns:3,rows:3});
 }
 function edit(item) {
   if (busy) return;
   current=item;
   form.hidden=false;
+  deleteButton.hidden=!item;
   $('item-title').textContent=item?.name ?? '添加物品';
   $('item-source').textContent=item?.source ? [
     item.source.id ? '来源编号 '+item.source.id : '',
@@ -102,7 +104,7 @@ function renderList() {
   }
 }
 
-for(const [key,type] of Object.entries(types)) fields.type.add(new Option(type.label,key));
+for(const key of transferTypes) fields.type.add(new Option(types[key].label,key));
 for (const [key,label,color] of qualities) {
   const row=document.createElement('div');
   row.className='color-field-row';
@@ -124,9 +126,10 @@ async function loadColors() {
     colorForm.elements.itemGap.value=itemGap;
     colorForm.elements.itemHoverBrightness.value=itemHover.brightness;
     colorForm.elements.itemHoverBorderWidth.value=itemHover.borderWidth;
+    colorStatus.dataset.error='false';
     colorStatus.textContent='当前生效的悬浮描边为 '+itemHover.borderWidth+' px。';
     colorSubmit.disabled=false;
-  } catch(error) {colorStatus.textContent=error.message;}
+  } catch(error) {colorStatus.textContent=error.message;colorStatus.dataset.error='true';}
 }
 colorForm.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -147,11 +150,83 @@ colorForm.addEventListener('submit',async event=>{
       channel.postMessage(result);
       channel.close();
     }
+    colorStatus.dataset.error='false';
     colorStatus.textContent='格子样式已保存，悬浮描边为 '+result.itemHover.borderWidth+' px。';
   } catch(error) {colorStatus.textContent=error.message;}
   finally {colorSubmit.disabled=false;}
 });
 void loadColors();
+const warehouseForm=$('warehouse-settings-form');
+const warehouseFields=warehouseForm.elements;
+const warehouseSubmit=warehouseForm.querySelector('button[type="submit"]');
+const warehouseStatus=$('warehouse-settings-status');
+const warehouseEndpoint='/api/admin/warehouses';
+const warehouseAllowed=new Map();
+let warehouseSettings;
+let editingWarehouse;
+
+for (const [area,{label}] of Object.entries(warehouseCategories)) warehouseFields.area.add(new Option(label,area));
+for (const type of transferTypes) {
+  const label=document.createElement('label');
+  const input=document.createElement('input');
+  input.type='checkbox';
+  label.append(input,types[type].label);
+  $('warehouse-allowed-types').append(label);
+  warehouseAllowed.set(type,input);
+}
+
+function readWarehouseSettings() {
+  const {columns,rows,pattern}=warehouseFields;
+  const layout=pattern.value.trim();
+  warehouseSettings[editingWarehouse]={
+    grid:{columns:columns.valueAsNumber,rows:rows.valueAsNumber,
+      ...(layout ? {pattern:layout.toUpperCase().split(/\r?\n/).map(line=>line.trim())} : {})},
+    allowed:[...warehouseAllowed].filter(([,input])=>input.checked).map(([type])=>type)
+  };
+}
+
+function showWarehouseSettings(area) {
+  editingWarehouse=area;
+  const {grid,allowed}=warehouseSettings[area];
+  warehouseFields.columns.value=grid.columns;
+  warehouseFields.rows.value=grid.rows;
+  warehouseFields.pattern.value=grid.pattern?.join('\n') ?? '';
+  for (const [type,input] of warehouseAllowed) input.checked=allowed.includes(type);
+}
+
+request(warehouseEndpoint).then(({warehouses})=>{
+  warehouseSettings=warehouses;
+  showWarehouseSettings(warehouseFields.area.value);
+  warehouseSubmit.disabled=false;
+}).catch(error=>{warehouseStatus.textContent=error.message;warehouseStatus.dataset.error='true';});
+warehouseFields.area.addEventListener('change',()=>{
+  if (!warehouseSettings) return;
+  readWarehouseSettings();
+  showWarehouseSettings(warehouseFields.area.value);
+});
+warehouseForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  readWarehouseSettings();
+  warehouseSubmit.disabled=true;
+  const controls=[...warehouseFields].filter(control=>'disabled' in control && control!==warehouseSubmit);
+  for (const control of controls) control.disabled=true;
+  try {
+    const {warehouses}=await send(warehouseEndpoint,'PUT',warehouseSettings);
+    warehouseSettings=warehouses;
+    showWarehouseSettings(editingWarehouse);
+    if (typeof BroadcastChannel==='function') {
+      const updates=new BroadcastChannel('inventory-warehouses');
+      updates.postMessage('saved');
+      updates.close();
+    }
+    warehouseStatus.dataset.error='false';
+    warehouseStatus.textContent='分类仓库设置已保存。';
+  } catch(error) {warehouseStatus.textContent=error.message;warehouseStatus.dataset.error='true';}
+  finally {
+    for (const control of controls) control.disabled=false;
+    warehouseSubmit.disabled=false;
+  }
+});
 const transferForm=$('transfer-rules-form');
 const transferSubmit=transferForm.querySelector('button[type="submit"]');
 const transferStatus=$('transfer-rules-status');
@@ -190,7 +265,7 @@ request(transferEndpoint).then(rules=>{
     transferFields.set(type,{controls,allow});
   }
   transferSubmit.disabled=false;
-}).catch(error=>{transferStatus.textContent=error.message;});
+}).catch(error=>{transferStatus.textContent=error.message;transferStatus.dataset.error='true';});
 transferForm.addEventListener('submit',async event=>{
   event.preventDefault();
   transferSubmit.disabled=true;
@@ -203,8 +278,9 @@ transferForm.addEventListener('submit',async event=>{
       updates.postMessage(result);
       updates.close();
     }
+    transferStatus.dataset.error='false';
     transferStatus.textContent='转移规则已保存。';
-  } catch(error) {transferStatus.textContent=error.message;}
+  } catch(error) {transferStatus.textContent=error.message;transferStatus.dataset.error='true';}
   finally {transferSubmit.disabled=false;}
 });
 const marketSettings=$('market-settings-form');
@@ -214,20 +290,35 @@ const marketSettingsEndpoint='/api/admin/market-settings';
 request(marketSettingsEndpoint).then(result=>{
   marketSettings.elements.stepPercent.value=result.stepPercent;
   marketSettingsButton.disabled=false;
-}).catch(error=>{marketSettingsStatus.textContent=error.message;});
+}).catch(error=>{marketSettingsStatus.textContent=error.message;marketSettingsStatus.dataset.error='true';});
 marketSettings.addEventListener('submit',async event=>{
   event.preventDefault();
   marketSettingsButton.disabled=true;
   try {
     const result=await send(marketSettingsEndpoint,'PUT',{stepPercent:marketSettings.elements.stepPercent.valueAsNumber});
+    marketSettingsStatus.dataset.error='false';
     marketSettingsStatus.textContent='已保存。出售单价每次调整 '+result.stepPercent+'%。';
-  } catch(error) {marketSettingsStatus.textContent=error.message;}
+  } catch(error) {marketSettingsStatus.textContent=error.message;marketSettingsStatus.dataset.error='true';}
   finally {marketSettingsButton.disabled=false;}
 });
 fields.type.addEventListener('change',()=>template());
 fields.icon.addEventListener('change',()=>thumbnail(fields.icon.files[0]));
 $('item-search').addEventListener('input',()=>{itemLimit=100;renderList();$('item-records').scrollTop=0;});
 $('item-add').addEventListener('click',()=>{if(!busy){edit();fields.title.focus();}});
+deleteButton.addEventListener('click',async()=>{
+  if (busy || !current || !confirm('确定删除「'+current.name+'」？')) return;
+  const {id,name}=current;
+  busy=true;
+  deleteButton.disabled=true;
+  try {
+    await request(endpoint+'/'+id,{method:'DELETE'});
+    items=items.filter(item=>item.id!==id);
+    busy=false;
+    edit(items.find(item=>item.name.toLowerCase().includes($('item-search').value.trim().toLowerCase())));
+    display('已删除「'+name+'」。');
+  } catch(error) {display(error.message,true);}
+  finally {busy=false;deleteButton.disabled=false;}
+});
 $('item-export').addEventListener('click',()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:'application/json'}));
   const link=document.createElement('a');
@@ -245,7 +336,7 @@ $('item-import').addEventListener('change',async event=>{
     items=(await request(endpoint)).items;
     renderList();
     display('已导入 '+result.count+' 件新物品。');
-  }catch(error){display(error.message);}
+  }catch(error){display(error.message,true);}
   finally{input.value='';busy=false;}
 });
 form.addEventListener('submit',async event=>{
@@ -275,8 +366,8 @@ form.addEventListener('submit',async event=>{
     busy=false;
     edit(result.item);
     display('已保存。重新打开仓库会读取更新后的物品库。');
-  }catch(error){display(error.message);}
+  }catch(error){display(error.message,true);}
   finally{busy=false;submit.disabled=false;}
 });
 try{items=(await request(endpoint)).items;edit(items[0]);}
-catch(error){display(error.message);}
+catch(error){display(error.message,true);}

@@ -44,6 +44,7 @@ const assets = new Map([
   ['/color-picker.js', ['color-picker.js', 'text/javascript; charset=utf-8']],
   ['/lobby.js', ['lobby.js', 'text/javascript; charset=utf-8']],
   ['/site-interactions.js', ['site-interactions.js', 'text/javascript; charset=utf-8']],
+  ['/admin-toast.js', ['admin-toast.js', 'text/javascript; charset=utf-8']],
   ['/lobby.css', ['lobby.css', 'text/css; charset=utf-8']],
   ['/media/outpost.jpg', ['media/outpost.jpg', 'image/jpeg']],
   ['/media/lobby-background.jpg', ['media/lobby-background.jpg', 'image/jpeg']],
@@ -142,6 +143,11 @@ createServer(async (req, res) => {
     if (itemRoute) {
       const id=itemRoute[1];
       if (!id && req.method==='GET') return json(res,200,{items:inventory.definitions()});
+      if (id && req.method==='DELETE') {
+        if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台删除。'});
+        const {status,...result}=inventory.remove(id);
+        return json(res,status,result);
+      }
       const importing=id==='import' && req.method==='POST';
       if (!importing && !(id ? req.method==='PUT' : req.method==='POST')) return json(res,405,{error:'请求方法不受支持。'});
       if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
@@ -163,6 +169,15 @@ createServer(async (req, res) => {
       const body=await readJson(req,4096);
       if (body.error) return json(res,body.status,{error:body.error});
       const {status,...result}=inventory.saveMarketSettings(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/warehouses') {
+      if (req.method==='GET') return json(res,200,{warehouses:inventory.warehouseSettings()});
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,32768);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=inventory.saveWarehouseSettings(body.value);
       return json(res,status,result);
     }
     if (path==='/api/admin/transfer-rules') {

@@ -1,89 +1,238 @@
 <!doctype html>
-<html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>游戏后台 · 物品</title><link rel="stylesheet" href="/lobby.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/inventory.css">
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071310">
+<title>游戏后台 · 物品</title>
+<link rel="stylesheet" href="/lobby.css">
+<link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/inventory.css">
 <script src="/site-interactions.js" defer></script>
+<script src="/admin-toast.js" defer></script>
 <script type="module" src="/admin-items.js"></script>
-</head><body>
-<header class="admin-header"><strong>游戏后台</strong><a href="/#storage" target="_blank" rel="noopener">查看仓库</a></header>
+</head>
+<body class="admin">
+<header class="admin-header">
+  <div class="admin-brand"><strong>游戏后台</strong></div>
+  <a href="/#storage" target="_blank" rel="noopener">查看仓库</a>
+</header>
 <div class="admin-layout">
-<aside class="admin-sidebar"><nav aria-label="设置分类"><a href="/admin">界面</a><a href="/admin/operators">干员</a><a href="/admin/items" aria-current="page">物品</a></nav></aside>
-<main>
-<h1>物品</h1>
-<details class="item-color-settings">
-  <summary>格子样式</summary>
-  <form id="item-color-form">
-    <div id="item-color-fields"></div>
-    <label class="item-gap-field">容器分区间距（px）<input name="containerGap" type="number" min="0" max="20" step="1" required></label>
-    <label class="item-gap-field">物品格间距（px）<input name="itemGap" type="number" min="0" max="20" step="1" required></label>
-    <label class="item-gap-field">物品悬浮亮度（倍）<input name="itemHoverBrightness" type="number" min="1" max="3" step="0.01" value="1.2" required></label>
-    <label class="item-gap-field">物品悬浮描边（px）<input name="itemHoverBorderWidth" type="number" min="1" max="6" step="1" value="2" required></label>
-    <p>点击「保存样式」后应用到仓库。悬浮描边仅在物品上显示。</p>
-    <p><a href="/admin/inventory-spacing" target="_blank" rel="noopener">比较物品格间距</a></p>
-    <button type="submit" class="primary" disabled>保存样式</button>
-    <p id="item-color-status" role="status"></p>
-  </form>
-</details>
-<details class="item-color-settings">
-  <summary>交易行设置</summary>
-  <form id="market-settings-form">
-    <label class="item-gap-field">出售单价步进（%）<input name="stepPercent" type="number" min="1" max="50" step="1" required></label>
-    <button type="submit" class="primary" disabled>保存交易行设置</button>
-    <p id="market-settings-status" role="status"></p>
-  </form>
-</details>
-<details class="item-color-settings">
-  <summary>物品转移规则</summary>
-  <form id="transfer-rules-form">
-    <p>从右侧容器转入时，先尝试空装备槽，再按下表的容器顺序放置。玩家的安全箱价值设置可提前尝试安全箱。</p>
-    <div class="transfer-table-scroll">
-      <table class="transfer-table">
-        <thead><tr><th scope="col">物品类型</th><th scope="col">优先 1</th><th scope="col">优先 2</th><th scope="col">优先 3</th><th scope="col">优先 4</th><th scope="col">允许放入安全箱</th></tr></thead>
-        <tbody id="transfer-rule-rows"></tbody>
-      </table>
+  <aside class="admin-sidebar">
+    <nav aria-label="设置分类">
+      <a href="/admin">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.2"/><path d="M1.8 6.2h12.4M6 6.2v7"/></svg>
+        界面
+      </a>
+      <a href="/admin/operators">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.4" r="2.7"/><path d="M2.6 14c.5-2.8 2.6-4.3 5.4-4.3s4.9 1.5 5.4 4.3"/></svg>
+        干员
+      </a>
+      <a href="/admin/items" aria-current="page">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+        物品
+      </a>
+    </nav>
+  </aside>
+  <main class="admin-main">
+    <div class="page-head">
+      <h1>物品</h1>
+      <p>物品目录、仓库样式、交易行与转移规则。上方为全局设置，下方为物品编辑。</p>
     </div>
-    <button type="submit" class="primary" disabled>保存转移规则</button>
-    <p id="transfer-rules-status" role="status"></p>
-  </form>
-</details>
-<div class="operator-admin item-admin">
-  <section class="operator-admin-list"><div class="item-admin-actions"><button id="item-add" type="button" class="primary">添加物品</button><button id="item-export" type="button">导出 JSON</button><label>批量导入 JSON<input type="file" id="item-import" accept=".json,application/json"></label><input type="search" id="item-search" placeholder="搜索物品" aria-label="搜索物品"></div><div id="item-records"></div></section>
-  <form id="operator-form" hidden>
-    <h2 id="item-title">物品资料</h2>
-    <p id="item-source"></p>
-    <div class="record-grid">
-      <label>名称<input name="title" required maxlength="80"></label>
-      <label>属性模板<select name="type"></select></label>
-      <label id="item-grade-label">品质<select name="grade"></select></label>
-      <label>占用宽度<input type="number" name="width" required min="1" max="9" step="1"></label>
-      <label>占用高度<input type="number" name="height" required min="1" max="12" step="1"></label>
-      <label>估值<input type="number" name="value" required min="0" max="1000000000" step="1"></label>
-      <label>上传图标<input type="file" name="icon" accept="image/jpeg,image/png,image/webp"></label>
-    </div>
-    <img id="item-preview" hidden alt="物品图标预览" width="68" height="68">
-    <div id="item-attributes" class="record-grid"></div>
-    <section id="item-container" hidden>
-      <h3>容器设计器</h3>
-      <div class="designer-actions">
-        <button type="button" id="container-add">添加区块</button>
-        <button type="button" id="container-center">同行居中</button>
-      </div>
-      <p>拖动区块摆放，位置按半格吸附。选中区块可精确调整位置和尺寸。</p>
-      <div class="designer-scroll"><div id="item-grid-preview" aria-label="容器格子预览"></div></div>
-      <fieldset id="container-properties">
-        <legend id="container-block-title">区块</legend>
-        <div class="record-grid">
-          <label>横向位置<input id="block-x" type="number" min="0" max="15.5" step="0.5"></label>
-          <label>纵向位置<input id="block-y" type="number" min="0" max="119.5" step="0.5"></label>
-          <label>宽（格）<input id="block-width" type="number" min="1" max="16" step="1"></label>
-          <label>高（格）<input id="block-height" type="number" min="1" max="120" step="1"></label>
+
+    <div class="section-title"><h3>全局设置</h3></div>
+
+    <details class="card">
+      <summary>
+        <div class="card-title">
+          <h2>分类仓库设置</h2>
+          <p>每个分类仓库的行列数、分区布局与允许放入的物品类型。</p>
         </div>
-        <button type="button" id="container-remove">移除区块</button>
-      </fieldset>
-      <p id="container-design-status" role="status"></p>
-    </section>
-    <button type="submit" class="primary">保存物品</button>
-  </form>
-  <p id="operator-status" role="status"></p>
+      </summary>
+      <form id="warehouse-settings-form">
+        <div class="card-body">
+          <div class="fieldset">
+            <h3>仓库与尺寸</h3>
+            <div class="grid grid-3">
+              <label class="field"><span>分类仓库</span><select name="area"></select></label>
+              <label class="field"><span>默认列数</span><input type="number" name="columns" min="1" max="16" required></label>
+              <label class="field"><span>默认行数</span><input type="number" name="rows" min="1" max="120" required></label>
+            </div>
+          </div>
+          <label class="field pattern">
+            <span>分区布局（选填）</span>
+            <textarea name="pattern" rows="4" spellcheck="false" aria-describedby="warehouse-pattern-help"></textarea>
+            <p id="warehouse-pattern-help" class="hint">留空使用完整矩形。分区布局每行对应一行格子，用 A–Y 或 0–9 标记矩形分区，用点号留空。</p>
+          </label>
+          <fieldset class="fieldset">
+            <legend>允许放入的物品类型</legend>
+            <div id="warehouse-allowed-types" class="chips"></div>
+            <p class="hint">每种物品类型至少要有一个仓库可收纳。切换分类可继续编辑，最后一次保存全部设置。</p>
+          </fieldset>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary" disabled>保存仓库设置</button>
+          <p id="warehouse-settings-status" class="status" role="status"></p>
+        </div>
+      </form>
+    </details>
+
+    <details class="card">
+      <summary>
+        <div class="card-title">
+          <h2>格子样式</h2>
+          <p>各品质底色、格间距与鼠标悬浮反馈。</p>
+        </div>
+      </summary>
+      <form id="item-color-form">
+        <div class="card-body">
+          <div class="fieldset">
+            <h3>品质底色</h3>
+            <div id="item-color-fields"></div>
+          </div>
+          <div class="fieldset">
+            <h3>间距与悬浮</h3>
+            <div class="grid grid-auto">
+              <label class="field"><span>容器分区间距（px）</span><input name="containerGap" type="number" min="0" max="20" step="1" required></label>
+              <label class="field"><span>物品格间距（px）</span><input name="itemGap" type="number" min="0" max="20" step="1" required></label>
+              <label class="field"><span>物品悬浮亮度（倍）</span><input name="itemHoverBrightness" type="number" min="1" max="3" step="0.01" value="1.2" required></label>
+              <label class="field"><span>物品悬浮描边（px）</span><input name="itemHoverBorderWidth" type="number" min="1" max="6" step="1" value="2" required></label>
+            </div>
+            <p class="hint">点击「保存样式」后应用到仓库。悬浮描边仅在物品上显示。<a href="/admin/inventory-spacing" target="_blank" rel="noopener">比较物品格间距</a></p>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary" disabled>保存样式</button>
+          <p id="item-color-status" class="status" role="status"></p>
+        </div>
+      </form>
+    </details>
+
+    <details class="card">
+      <summary>
+        <div class="card-title">
+          <h2>交易行设置</h2>
+          <p>玩家调整出售单价时的每次步进幅度。</p>
+        </div>
+      </summary>
+      <form id="market-settings-form">
+        <div class="card-body">
+          <div class="grid grid-auto">
+            <label class="field"><span>出售单价步进（%）</span><input name="stepPercent" type="number" min="1" max="50" step="1" required></label>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary" disabled>保存交易行设置</button>
+          <p id="market-settings-status" class="status" role="status"></p>
+        </div>
+      </form>
+    </details>
+
+    <details class="card">
+      <summary>
+        <div class="card-title">
+          <h2>物品转移规则</h2>
+          <p>从右侧容器转入时的落位顺序，以及各类物品能否进入安全箱。</p>
+        </div>
+      </summary>
+      <form id="transfer-rules-form">
+        <div class="card-body">
+          <p class="hint">从右侧容器转入时，先尝试空装备槽，再按下表的容器顺序放置。玩家的安全箱价值设置可提前尝试安全箱。</p>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th scope="col">物品类型</th><th scope="col">优先 1</th><th scope="col">优先 2</th><th scope="col">优先 3</th><th scope="col">优先 4</th><th scope="col">允许放入安全箱</th></tr></thead>
+              <tbody id="transfer-rule-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary" disabled>保存转移规则</button>
+          <p id="transfer-rules-status" class="status" role="status"></p>
+        </div>
+      </form>
+    </details>
+
+    <div class="section-title"><h3>物品目录</h3></div>
+
+    <div class="workbench">
+      <section class="list-panel" aria-label="物品列表">
+        <div class="list-actions">
+          <button id="item-add" type="button" class="primary span-2">添加物品</button>
+          <button id="item-export" type="button">导出 JSON</button>
+          <label class="file-button">导入 JSON<input type="file" id="item-import" accept=".json,application/json"></label>
+        </div>
+        <input type="search" id="item-search" placeholder="搜索物品" aria-label="搜索物品">
+        <div id="item-records" class="record-list"></div>
+      </section>
+
+      <form id="operator-form" class="card" hidden>
+        <div class="card-head">
+          <div>
+            <h2 id="item-title">物品资料</h2>
+            <p id="item-source"></p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="split">
+            <div class="fieldset">
+              <h3>基本资料</h3>
+              <div class="grid grid-2">
+                <label class="field"><span>名称</span><input name="title" required maxlength="80"></label>
+                <label class="field"><span>属性模板</span><select name="type"></select></label>
+                <label class="field" id="item-grade-label"><span>品质</span><select name="grade"></select></label>
+                <label class="field"><span>估值</span><input type="number" name="value" required min="0" max="1000000000" step="1"></label>
+                <label class="field"><span>占用宽度</span><input type="number" name="width" required min="1" max="9" step="1"></label>
+                <label class="field"><span>占用高度</span><input type="number" name="height" required min="1" max="12" step="1"></label>
+              </div>
+            </div>
+            <div class="fieldset">
+              <h3>图标</h3>
+              <label class="upload">
+                <input type="file" name="icon" accept="image/jpeg,image/png,image/webp">
+                <img id="item-preview" alt="物品图标预览" hidden>
+                <span class="upload-empty"><strong>上传图标</strong>点击选择图片</span>
+                <span class="upload-tip">点击更换</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="fieldset">
+            <h3>属性</h3>
+            <div id="item-attributes"></div>
+          </div>
+
+          <section id="item-container" class="designer" hidden>
+            <h3>容器设计器</h3>
+            <div class="designer-actions">
+              <button type="button" id="container-add" class="small">添加区块</button>
+              <button type="button" id="container-center" class="small">同行居中</button>
+            </div>
+            <p class="hint">拖动区块摆放，位置按半格吸附。选中区块可精确调整位置和尺寸。</p>
+            <div class="designer-body">
+              <div class="designer-scroll"><div id="item-grid-preview" aria-label="容器格子预览"></div></div>
+              <fieldset id="container-properties">
+                <legend id="container-block-title">区块</legend>
+                <div class="grid grid-2 grid-tight">
+                  <label class="field"><span>横向位置</span><input id="block-x" type="number" min="0" max="15.5" step="0.5"></label>
+                  <label class="field"><span>纵向位置</span><input id="block-y" type="number" min="0" max="119.5" step="0.5"></label>
+                  <label class="field"><span>宽（格）</span><input id="block-width" type="number" min="1" max="16" step="1"></label>
+                  <label class="field"><span>高（格）</span><input id="block-height" type="number" min="1" max="120" step="1"></label>
+                </div>
+                <button type="button" id="container-remove" class="small danger">移除区块</button>
+              </fieldset>
+            </div>
+            <p id="container-design-status" role="status"></p>
+          </section>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary">保存物品</button>
+          <button type="button" id="item-delete" class="danger" hidden>删除物品</button>
+        </div>
+      </form>
+    </div>
+
+    <p id="operator-status" class="page-status" role="status"></p>
+  </main>
 </div>
-</main></div></body></html>
+</body>
+</html>

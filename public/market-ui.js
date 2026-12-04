@@ -1,4 +1,4 @@
-import {types,storedAreas,marketOrderLimit,currencyName} from './inventory-model.js';
+import {types,storedAreas,isWarehouseItem,marketOrderLimit,currencyName} from './inventory-model.js';
 import {showToast} from './toast.js';
 
 const $=id=>document.getElementById(id);
@@ -102,7 +102,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
 
   category.add(new Option('全部类型',''));
   for (const [key,type] of Object.entries(types)) {
-    if (!storedAreas.includes(key)) category.add(new Option(type.label,key));
+    if (!isWarehouseItem(key)) category.add(new Option(type.label,key));
   }
 
   function renderHistory() {

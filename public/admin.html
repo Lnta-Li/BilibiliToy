@@ -3,64 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#081611">
+<meta name="theme-color" content="#071310">
 <title>游戏后台 · 界面</title>
 <link rel="stylesheet" href="/lobby.css">
 <link rel="stylesheet" href="/admin.css">
 <script src="/site-interactions.js" defer></script>
+<script src="/admin-toast.js" defer></script>
 <script type="module" src="/admin.js"></script>
 </head>
-<body>
+<body class="admin">
 <header class="admin-header">
-  <strong>游戏后台</strong>
+  <div class="admin-brand"><strong>游戏后台</strong></div>
   <a href="/" target="_blank" rel="noopener">查看大厅</a>
 </header>
 <div class="admin-layout">
   <aside class="admin-sidebar">
     <nav aria-label="设置分类">
-      <a href="/admin" aria-current="page">界面</a>
-      <a href="/admin/operators">干员</a>
-      <a href="/admin/items">物品</a>
+      <a href="/admin" aria-current="page">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.2"/><path d="M1.8 6.2h12.4M6 6.2v7"/></svg>
+        界面
+      </a>
+      <a href="/admin/operators">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.4" r="2.7"/><path d="M2.6 14c.5-2.8 2.6-4.3 5.4-4.3s4.9 1.5 5.4 4.3"/></svg>
+        干员
+      </a>
+      <a href="/admin/items">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+        物品
+      </a>
     </nav>
   </aside>
-  <main>
-    <h1>界面</h1>
-    <section class="setting-card" aria-labelledby="background-heading">
-      <div class="setting-preview">
-        <img id="background-preview" src="/media/lobby-background.jpg" alt="大厅背景预览">
-        <span id="preview-label">当前背景</span>
+  <main class="admin-main">
+    <div class="page-head">
+      <h1>界面</h1>
+      <p>大厅背景与游戏内界面显示参数。保存后立即对所有玩家生效。</p>
+    </div>
+
+    <section class="card" aria-labelledby="background-heading">
+      <div class="card-head">
+        <div>
+          <h2 id="background-heading">大厅背景</h2>
+          <p>点击图片即可选择新背景，无需单独的上传框。</p>
+        </div>
       </div>
       <form id="background-form">
-        <h2 id="background-heading">大厅背景</h2>
-        <label for="background-file">选择图片</label>
-        <input id="background-file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="background-help">
-        <p id="background-help">支持 JPG、PNG 和 WebP，最大 10 MB。大厅将按屏幕比例裁切。</p>
-        <button id="save-background" class="primary" disabled>保存背景</button>
-        <p id="save-status" role="status" aria-live="polite"></p>
+        <div class="card-body">
+          <label class="upload upload--banner">
+            <input id="background-file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="background-help">
+            <img id="background-preview" src="/media/lobby-background.jpg" alt="大厅背景预览">
+            <span id="preview-label" class="upload-badge">当前背景</span>
+            <span class="upload-tip">点击更换图片</span>
+          </label>
+          <p id="background-help" class="hint">支持 JPG、PNG 和 WebP，最大 10 MB。大厅将按屏幕比例裁切。</p>
+        </div>
+        <div class="card-foot">
+          <button id="save-background" class="primary" disabled>保存背景</button>
+          <p id="save-status" class="status" role="status" aria-live="polite"></p>
+        </div>
       </form>
     </section>
-    <section class="setting-card setting-card--single" aria-labelledby="interface-heading">
-      <form id="interface-form">
-        <h2 id="interface-heading">界面显示</h2>
-        <p id="interface-help">游戏以 1600×900 为设计画布等比缩放适配窗口，比例不符时留出背景。颜色支持 RGBA 半透明写法，例如 rgba(128,128,128,0.5)。描边粗细按屏幕像素显示，不随缩放变化。</p>
-        <div class="setting-fields">
-          <label>整体尺寸比例（%）
-            <input id="ui-scale" type="number" min="50" max="200" step="1" value="100" required>
-          </label>
-          <div class="setting-field">
-            <span>空物品格背景色</span>
-            <div id="empty-cell-background"></div>
-          </div>
-          <div class="setting-field">
-            <span>空物品格描边色</span>
-            <div id="empty-cell-border-color"></div>
-          </div>
-          <label>描边粗细（px）
-            <input id="empty-cell-border-width" type="number" min="0" max="10" step="1" value="1" required>
-          </label>
+
+    <section class="card" aria-labelledby="interface-heading">
+      <div class="card-head card-head--stacked">
+        <div>
+          <h2 id="interface-heading">界面显示</h2>
+          <p id="interface-help">游戏以 1600×900 为设计画布等比缩放适配窗口，比例不符时留出背景。颜色支持 RGBA 半透明写法，例如 rgba(128,128,128,0.5)。描边粗细按屏幕像素显示，不随缩放变化。</p>
         </div>
-        <button id="save-interface" class="primary" disabled>保存界面设置</button>
-        <p id="interface-status" role="status" aria-live="polite"></p>
+      </div>
+      <form id="interface-form">
+        <div class="card-body">
+          <div class="grid grid-auto">
+            <label class="field">
+              <span>整体尺寸比例（%）</span>
+              <input id="ui-scale" type="number" min="50" max="200" step="1" value="100" required>
+            </label>
+            <div class="field">
+              <span>空物品格背景色</span>
+              <div id="empty-cell-background"></div>
+            </div>
+            <div class="field">
+              <span>空物品格描边色</span>
+              <div id="empty-cell-border-color"></div>
+            </div>
+            <label class="field">
+              <span>描边粗细（px）</span>
+              <input id="empty-cell-border-width" type="number" min="0" max="10" step="1" value="1" required>
+            </label>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button id="save-interface" class="primary" disabled>保存界面设置</button>
+          <p id="interface-status" class="status" role="status" aria-live="polite"></p>
+        </div>
       </form>
     </section>
   </main>

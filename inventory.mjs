@@ -1,17 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import {
-  types, slots, shape, fits, firstFree, getArea, itemSize, wornSlots, carriedAreas, storedAreas,
+  types, shape, fits, firstFree, itemSize, wornSlots, carriedAreas, storedAreas,
+  isWarehouseItem, warehouseCategories, defaultWarehouses, warehouseGrid, inventoryGrid,
+  warehouseUpgradeRows, warehouseMaxRows, warehouseUpgradeBlock, canPlaceInArea, containerBlocks, transferTypes,
   defaultQualityColors, defaultContainerGap, defaultItemGap, defaultItemHover, defaultTransferRules,
-  transferTypes, marketOrderLimit, currencyName, isWeapon, relocate, validInventory
+  marketOrderLimit, currencyName, isWeapon, relocate, validInventory
 } from './public/inventory-model.js';
 import {createOrderBook,listingLimit,marketCatalog,priceBounds} from './market.mjs';
 import {createInventoryActions} from './inventory-actions.mjs';
 
-const basicWarehouse = {
-  id:'warehouse-standard', name:'基础仓库', type:'warehouse', width:2, height:2, value:0,
-  image:'', grid:{columns:9,rows:72}, attributes:{}
-};
 const retired = new Set([
   'warehouse-large', 'extension-small', 'helmet-light', 'armor-field', 'rig-patrol', 'rig-assault', 'backpack-light', 'backpack-expedition', 'secure-basic', 'secure-pro', 'rifle-field', 'rifle-scout', 'sidearm-field', 'melee-field', 'med-bandage', 'med-kit', 'med-stamina', 'ammo-field', 'attachment-optic', 'supply-water', 'collectible-module'
 ]);
@@ -61,6 +59,7 @@ function definition(input,id) {
   if (typeof input?.name!=='string' || !input.name.trim() || input.name.trim().length>80) throw new Error('请输入 1–80 字的物品名称。');
   if (typeof input.type!=='string' || !Object.hasOwn(types,input.type)) throw new Error('请选择物品类型。');
   const {type} = input;
+  if (isWarehouseItem(type)) throw new Error('固定仓库只能在仓库界面升级。');
   const image = input.image ?? '';
   if (image!=='' && (typeof image!=='string' || !itemAsset(image)
     || !statSync(new URL('./public/'+image,import.meta.url),{throwIfNoEntry:false})?.isFile())) throw new Error('物品图片需要通过后台上传。');
@@ -79,35 +78,45 @@ function definition(input,id) {
   };
 }
 
-function initialInventory() {
-  return {revision:0,items:[{id:randomUUID(),item:basicWarehouse.id,at:{slot:'warehouse'}}]};
-}
-
-function cleanExamples(state, definitions) {
-  const previous = state.items;
-  const items = previous.filter(item=>!retired.has(item.item));
-  if (!items.some(item=>item.at.slot==='warehouse')) {
-    const base = items.find(item=>item.item===basicWarehouse.id);
-    if (base) base.at={slot:'warehouse'};
-    else items.push(initialInventory().items[0]);
-  }
-  const displaced = items.filter(item=>item.at.area&&!fits(items,definitions,item,item.at));
-  if (items.length===previous.length && !previous.some(item=>retired.has(item.item)) && !displaced.length) return null;
-  const moving = new Set(displaced.map(item=>item.id));
-  const placed = items.filter(item=>!moving.has(item.id));
+function migrateStorage(state,defs,removed,settings) {
+  const upgrades=Object.fromEntries(Object.entries(state.warehouseUpgrades ?? {}).filter(([area])=>storedAreas.includes(area)));
+  const items=state.items.filter(item=>!removed.has(item.item)&&!isWarehouseItem(item.at.slot));
+  const getGrid=inventoryGrid(settings,upgrades);
+  if (items.some(item=>!defs.has(item.item))) throw new Error('旧库存有缺少模板的物品，迁移已取消。');
+  const displaced=items.filter(item=>item.at.area&&(!fits(items,defs,item,item.at,getGrid)
+    || (storedAreas.includes(item.at.area)&&!canPlaceInArea(defs.get(item.item),item.at.area,undefined,null,settings))));
+  if (items.length===state.items.length && !displaced.length) return null;
+  const moving=new Set(displaced);
+  const placed=items.filter(item=>!moving.has(item));
+  const footprint=item=>defs.get(item.item).width*defs.get(item.item).height;
+  displaced.sort((a,b)=>footprint(b)-footprint(a));
   for (const item of displaced) {
-    const target = firstFree(placed,definitions,item,'warehouse');
-    if (!target) throw new Error('基础仓库空间不足，无法迁移已有物品。');
-    item.at=target;
-    placed.push(item);
+    const definition=defs.get(item.item);
+    const destinations=storedAreas.filter(area=>canPlaceInArea(definition,area,undefined,null,settings));
+    const findSlot=()=>{
+      for (const area of destinations) {
+        const target=firstFree(placed,defs,item,area,!!item.at.rotated,getGrid)
+          ?? firstFree(placed,defs,item,area,!item.at.rotated,getGrid);
+        if (target) return target;
+      }
+    };
+    let target=findSlot();
+    while (!target) {
+      const area=destinations.find(key=>warehouseGrid(key,settings,upgrades).rows<warehouseMaxRows);
+      if (!area) throw new Error('分类仓库无法容纳「'+definition.name+'」，旧库存迁移已取消。');
+      upgrades[area]=(upgrades[area] ?? 0)+1;
+      target=findSlot();
+    }
+    placed.push({...item,at:target});
   }
-  return {...state,revision:state.revision+1,items:placed};
+  if (!validInventory(placed,defs,getGrid)) throw new Error('旧仓库中存在无效位置，迁移已取消。');
+  return {...state,warehouseUpgrades:upgrades,items:placed,revision:state.revision+1};
 }
 
 const warehouseTypeOrder=new Map(Object.keys(types).map((type,index)=>[type,index]));
 const warehouseNames=new Intl.Collator('zh-CN',{numeric:true});
 
-function packWarehouse(entries,grid,turnFirst) {
+function packWarehouse(entries,grid,area,turnFirst) {
   const occupied=new Uint16Array(grid.rows);
   const locations=new Map();
   for (const {item,definition} of entries) {
@@ -123,11 +132,16 @@ function packWarehouse(entries,grid,turnFirst) {
       for (let x=0;x<grid.columns;x++) {
         for (const {width,height,rotated,mask} of footprints) {
           if (x+width>grid.columns || y+height>grid.rows) continue;
+          if (grid.pattern) {
+            const group=grid.pattern[y][x];
+            if (group==='.' || grid.pattern.slice(y,y+height).some(
+              row=>row.slice(x,x+width)!==group.repeat(width))) continue;
+          }
           const columns=mask<<x;
           const rows=occupied.subarray(y,y+height);
           if (rows.some(row=>row&columns)) continue;
           for (let row=0;row<rows.length;row++) rows[row]|=columns;
-          target={area:'warehouse',x,y,rotated};
+          target={area,x,y,rotated};
           break search;
         }
       }
@@ -138,23 +152,24 @@ function packWarehouse(entries,grid,turnFirst) {
   return locations;
 }
 
-function sortWarehouse(items,defs) {
-  const grid=getArea(items,defs,'warehouse');
-  if (!grid) throw new Error('基础仓库不存在。');
-  const entries=items.filter(item=>item.at.area==='warehouse').map(item=>({item,definition:defs.get(item.item)}));
+function sortWarehouse(items,defs,area,getGrid) {
+  if (!storedAreas.includes(area)) throw new Error('请选择有效的仓库。');
+  const grid=getGrid(items,defs,area);
+  const entries=items.filter(item=>item.at.area===area).map(item=>({item,definition:defs.get(item.item)}));
   entries.sort((a,b)=>warehouseTypeOrder.get(a.definition.type)-warehouseTypeOrder.get(b.definition.type)
     || b.definition.width*b.definition.height-a.definition.width*a.definition.height
     || warehouseNames.compare(a.definition.name,b.definition.name)
     || a.item.id.localeCompare(b.item.id));
-  const locations=packWarehouse(entries,grid,false) ?? packWarehouse(entries,grid,true);
+  const locations=packWarehouse(entries,grid,area,false) ?? packWarehouse(entries,grid,area,true);
   if (!locations) throw new Error('仓库太满，无法按类型排齐。物品位置已保留。');
   const arranged=items.map(item=>locations.has(item.id) ? {...item,at:locations.get(item.id)} : item);
-  if (!validInventory(arranged,defs)) throw new Error('无法整理仓库，请刷新后重试。');
+  if (!validInventory(arranged,defs,getGrid)) throw new Error('无法整理仓库，请刷新后重试。');
   return arranged;
 }
 
 export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math.random}={}) {
   db.exec(`CREATE TABLE IF NOT EXISTS item_definitions (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS deleted_item_definitions (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS player_inventories (visitor TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS inventory_settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS market_depth (item TEXT PRIMARY KEY, version TEXT NOT NULL, consumed INTEGER NOT NULL)`);
@@ -169,10 +184,14 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
   const itemGap=()=>JSON.parse(readSetting.get('item-gap')?.data ?? JSON.stringify(defaultItemGap));
   const itemHover=()=>({...defaultItemHover,...JSON.parse(readSetting.get('item-hover')?.data ?? '{}')});
   const transferRules=()=>JSON.parse(readSetting.get('transfer-rules')?.data ?? 'null') ?? defaultTransferRules;
+  const warehouseSettings=()=>JSON.parse(readSetting.get('fixed-warehouses')?.data ?? 'null') ?? defaultWarehouses;
   const style=()=>({colors:colors(),containerGap:containerGap(),itemGap:itemGap(),itemHover:itemHover()});
   const defList=db.prepare('SELECT data FROM item_definitions ORDER BY rowid');
   const addDef=db.prepare('INSERT OR IGNORE INTO item_definitions VALUES (?,?)');
   const setDef=db.prepare('UPDATE item_definitions SET data=? WHERE id=?');
+  const deleteDef=db.prepare('DELETE FROM item_definitions WHERE id=?');
+  const deletedIds=db.prepare('SELECT id FROM deleted_item_definitions');
+  const rememberDelete=db.prepare('INSERT OR IGNORE INTO deleted_item_definitions VALUES (?)');
   const player=db.prepare('SELECT data FROM player_inventories WHERE visitor=?');
   const book=createOrderBook(db);
   const allPlayers=db.prepare('SELECT visitor, data FROM player_inventories');
@@ -204,40 +223,53 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
     marketSnapshot=null;
   }
   transaction(()=>{
-    for (const item of [basicWarehouse,...referenceItems]) addDef.run(item.id,JSON.stringify(item));
-    const remove=db.prepare('DELETE FROM item_definitions WHERE id=?');
-    if (definitions().some(item=>retired.has(item.id))) {
-      setDef.run(JSON.stringify(basicWarehouse),basicWarehouse.id);
+    const deleted=new Set(deletedIds.all().map(row=>row.id));
+    for (const item of referenceItems) {
+      if (!isWarehouseItem(item.type)&&!retired.has(item.id)&&!deleted.has(item.id)) addDef.run(item.id,JSON.stringify(item));
+    }
+    if (!readSetting.get('categorized-warehouse-migration')) {
       const defs=index();
+      const removed=new Set(['warehouse-standard','warehouse-large','extension-small']);
+      for (const item of defs.values()) if (isWarehouseItem(item.type)) removed.add(item.id);
+      const settings=warehouseSettings();
+      for (const [area,{allowed}] of Object.entries(warehouseCategories)) {
+        const missing=allowed.filter(type=>!storedAreas.some(key=>settings[key].allowed.includes(type)));
+        if (missing.length) settings[area]={...settings[area],allowed:[...settings[area].allowed,...missing]};
+      }
       for (const row of allPlayers.all()) {
-        const state=cleanExamples(JSON.parse(row.data),defs);
+        const state=migrateStorage(JSON.parse(row.data),defs,removed,settings);
         if (state) store.run(row.visitor,JSON.stringify(state));
       }
-      for (const id of retired) remove.run(id);
+      for (const id of removed) deleteDef.run(id);
+      writeSetting.run('fixed-warehouses',JSON.stringify(settings));
+      writeSetting.run('categorized-warehouse-migration','1');
     }
     refreshInstruments();
   });
   function entry(visitor) {
     const row=player.get(visitor);
     if (row) return {balance:startingCoins,trades:[],...JSON.parse(row.data)};
-    const state={...initialInventory(),balance:startingCoins,trades:[]};
+    const state={revision:0,items:[],balance:startingCoins,trades:[]};
     store.run(visitor,JSON.stringify(state));
     return state;
   }
   function payload(state,visitor) {
-    return {definitions:definitions(),state,listings:book.listings(visitor),listingLimit,secureAllowed:transferRules().secureAllowed,...style(),
+    return {definitions:definitions(),state,warehouses:warehouseSettings(),listings:book.listings(visitor),listingLimit,secureAllowed:transferRules().secureAllowed,...style(),
       carried:state.items.filter(item=>wornSlots.includes(item.at.slot)||carriedAreas.includes(item.at.area))};
   }
   const sellStep=()=>JSON.parse(readSetting.get('market-sell-step')?.data ?? '5');
   function record(state,kind,item,quantity,total,time) {
     state.trades=[{kind,item:item.id,name:item.name,image:item.image,quantity,total,time},...state.trades].slice(0,80);
   }
-  function putAway(items,defs,units) {
-    const stored=[...items];
+  function putAway(state,defs,units) {
+    const stored=[...state.items];
+    const settings=warehouseSettings();
+    const getGrid=inventoryGrid(settings,state.warehouseUpgrades);
     for (const unit of units) {
       let at;
       for (const area of storedAreas) {
-        at=firstFree(stored,defs,unit,area) ?? firstFree(stored,defs,unit,area,true);
+        if (!canPlaceInArea(defs.get(unit.item),area,undefined,null,settings)) continue;
+        at=firstFree(stored,defs,unit,area,false,getGrid) ?? firstFree(stored,defs,unit,area,true,getGrid);
         if (at) break;
       }
       if (!at) throw new Error('仓库空间不足。');
@@ -263,7 +295,7 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
     if (action.kind==='marketCancel') {
       const units=book.unlist(visitor,item.id);
       if (!units.length) throw new Error('当前挂单已成交或撤回。');
-      state.items=putAway(state.items,defs,units);
+      state.items=putAway(state,defs,units);
       return ()=>book.remove(visitor,item.id);
     }
     const {quantity}=action;
@@ -283,7 +315,7 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
     const result=book.plan(item,quantity);
     if (result.quantity!==quantity || action.total!==result.total) return {quote:book.quote(item,sellStep())};
     if (state.balance<result.total) throw new Error(currencyName+'不足。');
-    state.items=putAway(state.items,defs,result.fills.flatMap(fill=>fill.units ?? Array.from({length:fill.count},()=>({id:randomUUID(),item:item.id}))));
+    state.items=putAway(state,defs,result.fills.flatMap(fill=>fill.units ?? Array.from({length:fill.count},()=>({id:randomUUID(),item:item.id}))));
     state.balance-=result.total;
     record(state,'buy',item,quantity,result.total,now());
     return ()=>{
@@ -297,6 +329,37 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
     definitions,
     style,
     transferRules,
+    warehouseSettings,
+    saveWarehouseSettings(input) {
+      return transaction(()=>{
+        try {
+          const settings=Object.fromEntries(Object.entries(warehouseCategories).map(([area,{label}])=>{
+            const {allowed,grid}=input?.[area] ?? {};
+            if (!Array.isArray(allowed) || new Set(allowed).size!==allowed.length || allowed.some(type=>!transferTypes.includes(type))) {
+              throw new Error(label+'的允许物品类型无效。');
+            }
+            const normalized=shape('expansion',{columns:grid?.columns,rows:grid?.rows,pattern:grid?.pattern});
+            if (normalized.pattern && (!containerBlocks(normalized) || normalized.pattern.some(row=>row.includes(warehouseUpgradeBlock)))) {
+              throw new Error(label+'的各分区必须为矩形，Z 留作升级使用。');
+            }
+            return [area,{grid:normalized,allowed}];
+          }));
+          const missing=transferTypes.filter(type=>!storedAreas.some(area=>settings[area].allowed.includes(type)));
+          if (missing.length) throw new Error('以下物品仍需指定仓库：'+missing.map(type=>types[type].label).join('、')+'。');
+          const defs=index();
+          for (const {data} of allPlayers.all()) {
+            const state=JSON.parse(data);
+            const getGrid=inventoryGrid(settings,state.warehouseUpgrades);
+            const invalid=state.items.find(item=>Object.hasOwn(warehouseCategories,item.at.area)
+              && (!canPlaceInArea(defs.get(item.item),item.at.area,undefined,null,settings)
+                || !fits(state.items,defs,item,item.at,getGrid)));
+            if (invalid) throw new Error(warehouseCategories[invalid.at.area].label+'中有物品会失去有效位置，请先移出受影响的物品。');
+          }
+          writeSetting.run('fixed-warehouses',JSON.stringify(settings));
+          return {status:200,warehouses:settings};
+        } catch(error) {return {status:400,error:error.message};}
+      });
+    },
     saveTransferRules(input) {
       const {priorities,secureAllowed}=input ?? {};
       if (!Array.isArray(secureAllowed)||new Set(secureAllowed).size!==secureAllowed.length||secureAllowed.some(type=>!transferTypes.includes(type))) {
@@ -386,14 +449,46 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
         if (!action || action.revision!==state.revision) return {status:409,error:'库存已变化，请重新操作。',...payload(state,visitor)};
         const defs=index();
         const rules=transferRules();
+        const warehouses=warehouseSettings();
+        const getGrid=inventoryGrid(warehouses,state.warehouseUpgrades);
         let marketTrade;
         let itemAction;
         try {
-          if (action.kind==='move') relocate(state.items,defs,action,rules.secureAllowed);
+          if (action.kind==='move') relocate(state.items,defs,action,rules.secureAllowed,{getGrid,warehouses});
           else if (['equip','transfer','quickUse'].includes(action.kind)) {
-            itemAction=createInventoryActions({rules,secureAutoValue})[action.kind](state.items,defs,action.id);
+            itemAction=createInventoryActions({rules,secureAutoValue,getGrid,warehouses,preferredArea:action.area})[action.kind](state.items,defs,action.id);
           }
-          else if (action.kind==='sortWarehouse') state.items=sortWarehouse(state.items,defs);
+          else if (action.kind==='sortWarehouse') {
+            let arranged=state.items;
+            for (const area of storedAreas) arranged=sortWarehouse(arranged,defs,area,getGrid);
+            state.items=arranged;
+          }
+          else if (action.kind==='upgradeWarehouse') {
+            const {area}=action;
+            if (!storedAreas.includes(area)) throw new Error('请选择有效的仓库。');
+            if (getGrid(state.items,defs,area).rows>=warehouseMaxRows) throw new Error('该仓库已升至上限。');
+            const upgrades=state.warehouseUpgrades ?? {};
+            state.warehouseUpgrades={...upgrades,[area]:(upgrades[area] ?? 0)+1};
+          }
+          else if (action.kind==='reorderWarehouses') {
+            const {order}=action;
+            const categories=Object.keys(warehouseCategories);
+            if (!Array.isArray(order) || order.length!==categories.length || new Set(order).size!==categories.length
+              || order.some(area=>!Object.hasOwn(warehouseCategories,area))) throw new Error('分类仓库顺序无效。');
+            state.warehouseOrder=order;
+          }
+          else if (action.kind==='storeInWarehouse') {
+            const item=state.items.find(unit=>unit.id===action.id);
+            const {area}=action;
+            if (!item || !storedAreas.includes(area)) throw new Error('请选择有效的物品和仓库。');
+            if (!canPlaceInArea(defs.get(item.item),area,rules.secureAllowed,item.at,warehouses)) {
+              throw new Error('该分类仓库不接收这种物品。');
+            }
+            const rotated=!!item.at.rotated;
+            const at=firstFree(state.items,defs,item,area,rotated,getGrid) ?? firstFree(state.items,defs,item,area,!rotated,getGrid);
+            if (!at) throw new Error('目标仓库没有足够空间。');
+            relocate(state.items,defs,{id:item.id,...at},rules.secureAllowed,{getGrid,warehouses});
+          }
           else if (['marketBuy','marketSell','marketCancel'].includes(action.kind)) marketTrade=marketAction(visitor,state,defs,action);
           else throw new Error('无效的库存操作。');
         } catch(error) {return {status:400,error:error.message};}
@@ -415,11 +510,14 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
           const item=definition(input,id || randomUUID());
           if (id && defs.get(id)?.source) item.source=defs.get(id).source;
           if (id && item.type!==defs.get(id).type && book.hasListings(id)) throw new Error('该物品有在售挂单，不能修改类型。');
-          if (id===basicWarehouse.id && (item.type!=='warehouse' || item.grid.rows!==72 || item.grid.pattern)) {
-            throw new Error('基础仓库需保留完整的 9×72 格。');
-          }
           defs.set(item.id,item);
-          if (!validInventory(initialInventory().items,defs) || allPlayers.all().some(row=>!validInventory(JSON.parse(row.data).items,defs))) {
+          const settings=warehouseSettings();
+          if (id && allPlayers.all().some(({data})=>{
+            const state=JSON.parse(data);
+            return !validInventory(state.items,defs,inventoryGrid(settings,state.warehouseUpgrades))
+              || state.items.some(unit=>unit.item===id && Object.hasOwn(warehouseCategories,unit.at.area)
+                && !canPlaceInArea(item,unit.at.area,undefined,null,settings));
+          })) {
             throw new Error('该修改会令现有库存格子冲突，请先移动受影响的物品。');
           }
           if (id) setDef.run(JSON.stringify(item),id);
@@ -427,6 +525,18 @@ export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math
           refreshInstruments();
           return {status:200,item};
         } catch(error) {return {status:400,error:error.message};}
+      });
+    },
+    remove(id) {
+      return transaction(()=>{
+        if (!index().has(id)) return {status:404,error:'物品不存在。'};
+        if (book.hasListings(id) || allPlayers.all().some(({data})=>JSON.parse(data).items.some(item=>item.item===id))) {
+          return {status:409,error:'玩家库存或交易行挂单正在使用该物品，无法删除。'};
+        }
+        rememberDelete.run(id);
+        deleteDef.run(id);
+        refreshInstruments();
+        return {status:200,id};
       });
     },
     import(items) {
