@@ -87,12 +87,16 @@ const adminHosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map(name => name 
 const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function isLocalAdmin(req) {
-  return loopbackAddresses.has(req.socket.remoteAddress) && adminHosts.has(req.headers.host?.toLowerCase());
+  if (!loopbackAddresses.has(req.socket.remoteAddress)) return false;
+  if (adminHosts.has(req.headers.host?.toLowerCase())) return true;
+  // 公网后台由 Caddy 的 Basic Auth 保护后再反代，并注入 X-Toy-Admin: 1。
+  // Node 只监听回环，外部无法直连伪造该头；Caddy 的 header_up 会覆盖客户端传值。
+  return req.headers['x-toy-admin'] === '1';
 }
 
+// 后台写操作：只校验同源，允许 Caddy 反代后的 https 公网来源。
 function isLocalWrite(req) {
-  return req.headers['sec-fetch-site'] !== 'cross-site'
-    && (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host);
+  return isSameOriginWrite(req);
 }
 function isSameOriginWrite(req) {
   if (req.headers['sec-fetch-site'] === 'cross-site') return false;
@@ -132,7 +136,7 @@ createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const {pathname:path}=url;
     const adminRoute = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/');
-    if (adminRoute && !isLocalAdmin(req)) return json(res, 403, {error:'后台仅可通过本机打开。'});
+    if (adminRoute && !isLocalAdmin(req)) return json(res, 403, {error:'后台仅可通过密码保护的网关访问。'});
     if (path==='/api/admin/item-images' && req.method==='POST') {
       if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台上传。'});
       const {status,...result}=await uploadMediaImage(req,'media/items/');
