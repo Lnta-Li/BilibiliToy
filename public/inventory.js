@@ -25,6 +25,7 @@ const TOUCH_DRAG_SLOP=8;
 const TOUCH_DRAG_ENABLED=document.documentElement.dataset.device==='mobile';
 let touchDrag=null;
 let suppressClickUntil=0;
+let mobileContainer='rig';
 const warehouseScroll=new Map();
 const getGrid=(items,definitions,area)=>inventoryGrid(data.warehouses,data.state.warehouseUpgrades)(items,definitions,area);
 const formatter=new Intl.NumberFormat('zh-CN');
@@ -712,6 +713,28 @@ function warehouseIcon(area) {
   return svg;
 }
 
+function mobileContainerTabs() {
+  const nav=element('nav','inv-container-tabs');
+  nav.setAttribute('aria-label','容器切换');
+  for (const area of carriedAreas) {
+    const label=area==='pockets'?'口袋':slots[area][0];
+    const button=element('button','inv-container-tab',label);
+    button.type='button';
+    button.dataset.containerTab=area;
+    button.setAttribute('aria-pressed',String(mobileContainer===area));
+    button.addEventListener('click',()=>{
+      if (mobileContainer===area) return;
+      mobileContainer=area;
+      closeCard();
+      renderMobileCarried();
+    });
+    nav.append(button);
+  }
+  return nav;
+}
+function renderMobileCarried() {
+  $('inventory-carried').replaceChildren(mobileContainerTabs(),panel(mobileContainer));
+}
 function renderWarehouse() {
   const stock=$('inventory-warehouse');
   const focused=document.activeElement?.dataset.warehouseTab;
@@ -1061,9 +1084,14 @@ function render({market=true}={}) {
   const secureWidth=secureBlocks ? Math.max(...secureBlocks.map(block=>block.x+block.width)) : secureGrid?.columns ?? 0;
   const secureGap=secureGrid?.pattern ? (data.containerGap ?? defaultContainerGap)*Math.max(0,secureWidth-1) : 0;
   screen.style.setProperty('--inv-equip-width',Math.min(420,Math.max(298,132+CELL*secureWidth+secureGap))+'px');
+  const equipNodes=['helmet','armor','sidearm','melee','primary','secondary'].map(equip);
+  if (!TOUCH_DRAG_ENABLED) equipNodes.push(panel('secure'));
+  const carriedNodes=TOUCH_DRAG_ENABLED
+    ? [mobileContainerTabs(),panel(mobileContainer)]
+    : carriedAreas.filter(area=>area!=='secure').map(panel);
   for(const [id,nodes] of [
-    ['inventory-equips',[...['helmet','armor','sidearm','melee','primary','secondary'].map(equip),panel('secure')]],
-    ['inventory-carried',carriedAreas.filter(area=>area!=='secure').map(panel)]
+    ['inventory-equips',equipNodes],
+    ['inventory-carried',carriedNodes]
   ]) {
     const region=$(id);
     const scroll=region.scrollTop;

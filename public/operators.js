@@ -102,15 +102,15 @@ function measure() {
   const count = DOCK.items.length;
   if (!count) return;
   DOCK.scale = gameScale();
-  // 卡片尺寸固定：按后台百分比换算成设计稿像素；手机端换算成 88–100px 宽的可点尺寸
+  // 卡片尺寸固定：按后台百分比换算成设计稿像素；手机端换算成 76–84px 宽的可点尺寸
   const zoom = MOBILE ? MOBILE_CARD_ZOOM : 1;
   const designWidth = DESIGN_WIDTH * DOCK.widthPercent / 100;
   const designHeight = DESIGN_HEIGHT * DOCK.heightPercent / 100;
-  DOCK.base = MOBILE ? Math.min(100, Math.max(88, designWidth * zoom)) : designWidth;
-  DOCK.height = MOBILE ? Math.min(56, Math.max(48, designHeight * zoom)) : designHeight;
+  DOCK.base = MOBILE ? Math.min(84, Math.max(76, designWidth * zoom)) : designWidth;
+  DOCK.height = MOBILE ? Math.min(44, Math.max(40, designHeight * zoom)) : designHeight;
   DOCK.gap = MOBILE ? 8 : 6;
   // 顶部留白要容纳放大上浮，左右留白容纳放大推开
-  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 18 : 46));
+  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 14 : 46));
   const padX = Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
   // 排得下时整排居中，排不下时从左留白处开始（safe center 的行为）
   const contentWidth = count * DOCK.base + (count - 1) * DOCK.gap;
