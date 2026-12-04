@@ -19,15 +19,17 @@ const screens = new Set(['profile','storage','division','market','workbench','ma
 
 const DESIGN_WIDTH = 1600;
 const DESIGN_HEIGHT = 900;
+const MOBILE = document.documentElement.dataset.device === 'mobile';
 const ui = {
   scale: 100,
   emptyCell: {background:'rgba(128,128,128,0.5)', borderColor:'rgba(255,255,255,0.5)', borderWidth:1}
 };
 
 function applyScale() {
-  const scale = Math.min(innerWidth / DESIGN_WIDTH, innerHeight / DESIGN_HEIGHT) * (ui.scale / 100);
+  // 手机端不缩放设计稿：直接按 1:1 CSS 像素排版，由 mobile.css 重排
+  const scale = MOBILE ? 1 : Math.min(innerWidth / DESIGN_WIDTH, innerHeight / DESIGN_HEIGHT) * (ui.scale / 100);
   if (!(scale > 0)) return;
-  shell.style.height = (innerHeight / scale) + 'px';
+  if (!MOBILE) shell.style.height = (innerHeight / scale) + 'px';
   const root = document.documentElement.style;
   root.setProperty('--game-scale', String(scale));
   root.setProperty('--hairline', (1 / scale) + 'px');

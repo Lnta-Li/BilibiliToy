@@ -30,6 +30,7 @@ const assets = new Map([
   ['/inventory.css', ['inventory.css', 'text/css; charset=utf-8']],
   ['/market-ui.js', ['market-ui.js', 'text/javascript; charset=utf-8']],
   ['/market.css', ['market.css', 'text/css; charset=utf-8']],
+  ['/mobile.css', ['mobile.css', 'text/css; charset=utf-8']],
   ['/toast.js', ['toast.js', 'text/javascript; charset=utf-8']],
   ['/item-menu.js', ['item-menu.js', 'text/javascript; charset=utf-8']],
   ['/admin/items', ['admin-items.html', 'text/html; charset=utf-8']],

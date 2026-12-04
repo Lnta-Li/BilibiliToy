@@ -6,14 +6,47 @@
 <meta name="theme-color" content="#081611">
 <meta name="referrer" content="no-referrer">
 <title>游戏大厅</title>
+<script>
+/* 手机端判定：触屏 + 屏幕短边 ≤ 620 CSS px，或小程序 WebView。
+   不用宽度媒体查询：桌面窗口拖窄、iPad 横屏都不应误判。
+   ?mobile=1 / ?mobile=0 可强制开关，便于验收。 */
+(() => {
+  const root = document.documentElement;
+  const ua = navigator.userAgent || '';
+  const query = new URLSearchParams(location.search).get('mobile');
+  const touch = (navigator.maxTouchPoints || 0) > 0 || matchMedia('(pointer: coarse)').matches;
+  const mini = /miniProgram|MicroMessenger|AlipayClient|BytedanceMicroApp|baiduboxapp/i.test(ua);
+  const shortSide = Math.min(screen.width || innerWidth, screen.height || innerHeight);
+  const mobile = query === '1' || (query !== '0' && ((touch && shortSide <= 620) || (mini && shortSide <= 620)));
+  if (!mobile) return;
+  root.dataset.device = 'mobile';
+  const syncViewport = () => {
+    const viewport = window.visualViewport;
+    const height = viewport?.height || innerHeight;
+    if (height > 120) root.style.setProperty('--m-vh', height + 'px');
+    root.style.setProperty('--m-vt', (viewport?.offsetTop || 0) + 'px');
+  };
+  syncViewport();
+  addEventListener('resize', syncViewport);
+  addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+  visualViewport?.addEventListener('resize', syncViewport);
+  visualViewport?.addEventListener('scroll', syncViewport);
+})();
+</script>
 <link rel="stylesheet" href="lobby.css">
 <link rel="stylesheet" href="operators.css">
 <link rel="stylesheet" href="inventory.css">
 <link rel="stylesheet" href="market.css">
+<link rel="stylesheet" href="mobile.css">
 <script src="/site-interactions.js" defer></script>
 <script type="module" src="lobby.js"></script>
 </head>
 <body>
+<div class="rotate-hint" role="status">
+  <span class="rotate-hint-mark" aria-hidden="true">↻</span>
+  <strong>请横屏游玩</strong>
+  <span>本游戏为横屏布局，请旋转设备</span>
+</div>
 <div class="backdrop" aria-hidden="true"></div>
 <!-- 干员立绘背景：必须放在 .shell 之外，否则会被 shell 的 transform + overflow:clip 限制在 1600×900 内，窗口比例变化时两侧露出大厅背景 -->
 <div class="roster-scene" id="roster-scene" aria-hidden="true" hidden><img id="roster-background" alt=""></div>

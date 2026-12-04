@@ -193,8 +193,8 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inv-board { flex: none; min-width: 0; }
 .inv-grid {
   position: relative;
-  width: calc(var(--cols) * 56px + var(--inv-cell-border-width, 1px));
-  height: calc(var(--rows) * 56px + var(--inv-cell-border-width, 1px));
+  width: calc(var(--cols) * var(--inv-cell-size, 56px) + var(--inv-cell-border-width, 1px));
+  height: calc(var(--rows) * var(--inv-cell-size, 56px) + var(--inv-cell-border-width, 1px));
   isolation: isolate;
 }
 .inv-grid::after {
@@ -208,8 +208,8 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inv-cell, .inv-tile, .inv-equip, .depot-detail-close { min-height: 0; padding: 0; }
 .inv-cell, .inv-cell:hover {
   position: absolute;
-  width: 56px;
-  height: 56px;
+  width: var(--inv-cell-size, 56px);
+  height: var(--inv-cell-size, 56px);
   border: 0;
   border-radius: 0;
   border-left: var(--inv-cell-border-width, 1px) solid var(--inv-cell-border-color, #445361);
@@ -220,13 +220,13 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .inv-cell:disabled, .inv-cell:disabled:hover { background: transparent; border-color: transparent; }
 .inv-segmented {
   position: relative;
-  width: calc(var(--board-cols) * 56px + (var(--board-cols) - 1) * var(--gap, 5px) + var(--inv-cell-border-width, 1px));
-  height: calc(var(--rows) * 56px + (var(--rows) - 1) * var(--gap, 5px) + var(--inv-cell-border-width, 1px));
+  width: calc(var(--board-cols) * var(--inv-cell-size, 56px) + (var(--board-cols) - 1) * var(--gap, 5px) + var(--inv-cell-border-width, 1px));
+  height: calc(var(--rows) * var(--inv-cell-size, 56px) + (var(--rows) - 1) * var(--gap, 5px) + var(--inv-cell-border-width, 1px));
 }
 .inv-segmented > .inv-grid {
   position: absolute;
-  left: calc(var(--block-x) * (56px + var(--gap, 5px)));
-  top: calc(var(--block-y) * (56px + var(--gap, 5px)));
+  left: calc(var(--block-x) * (var(--inv-cell-size, 56px) + var(--gap, 5px)));
+  top: calc(var(--block-y) * (var(--inv-cell-size, 56px) + var(--gap, 5px)));
 }
 .inv-tile, .inv-equip {
   position: absolute;

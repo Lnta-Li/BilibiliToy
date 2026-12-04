@@ -10,6 +10,9 @@ let roster = [];
 /* 卡片尺寸由后台参数决定（占设计稿的百分比），固定不变，不随干员数量缩放 */
 const DESIGN_WIDTH = 1600;
 const DESIGN_HEIGHT = 900;
+const MOBILE = document.documentElement.dataset.device === 'mobile';
+/* 手机端卡片按设计稿比例再放大一档，保证横屏下可点、可看 */
+const MOBILE_CARD_ZOOM = 1.34;
 const DOCK = {
   gap: 6,
   radiusCards: 2.4,   // 影响半径（以卡片间距为单位）
@@ -99,11 +102,15 @@ function measure() {
   const count = DOCK.items.length;
   if (!count) return;
   DOCK.scale = gameScale();
-  // 卡片尺寸固定：按后台百分比换算成设计稿像素
-  DOCK.base = DESIGN_WIDTH * DOCK.widthPercent / 100;
-  DOCK.height = DESIGN_HEIGHT * DOCK.heightPercent / 100;
+  // 卡片尺寸固定：按后台百分比换算成设计稿像素；手机端换算成 88–100px 宽的可点尺寸
+  const zoom = MOBILE ? MOBILE_CARD_ZOOM : 1;
+  const designWidth = DESIGN_WIDTH * DOCK.widthPercent / 100;
+  const designHeight = DESIGN_HEIGHT * DOCK.heightPercent / 100;
+  DOCK.base = MOBILE ? Math.min(100, Math.max(88, designWidth * zoom)) : designWidth;
+  DOCK.height = MOBILE ? Math.min(56, Math.max(48, designHeight * zoom)) : designHeight;
+  DOCK.gap = MOBILE ? 8 : 6;
   // 顶部留白要容纳放大上浮，左右留白容纳放大推开
-  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + 46);
+  const head = Math.ceil(DOCK.height * (DOCK.max - 1) + (MOBILE ? 18 : 46));
   const padX = Math.ceil(DOCK.base * growthFactor(count) / 2) + 12;
   // 排得下时整排居中，排不下时从左留白处开始（safe center 的行为）
   const contentWidth = count * DOCK.base + (count - 1) * DOCK.gap;
