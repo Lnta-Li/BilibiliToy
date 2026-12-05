@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stat, open } from 'node:fs/promises';
 import { createAppearanceSettings } from './appearance.mjs';
@@ -78,6 +78,13 @@ for (const map of catalog.maps) assets.set('/' + map.image, [map.image, 'image/j
 const player = 'https://player.bilibili.com/player.html?bvid=BV1sKxQ6nEiL&page=1&autoplay=1&muted=1&danmaku=0&controls=0&loop=1&high_quality=1';
 const port = Number(process.env.PORT || 8094);
 const host = process.env.HOST || '127.0.0.1';
+const toyOrigins = new Set((process.env.TOY_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean));
+const toyRoutes = new Map([
+  ['/api/toy/session', ['POST']],
+  ['/api/toy/lobby', ['GET', 'PATCH']],
+  ['/api/toy/inventory', ['GET', 'PATCH']],
+  ['/api/toy/market', ['GET']]
+]);
 const json = (res, status, body) => {
   res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'});
   res.end(JSON.stringify(body));
@@ -106,6 +113,7 @@ function isSameOriginWrite(req) {
 }
 
 function visitorFor(req,res) {
+  if (req.toyVisitor) return req.toyVisitor;
   const token = req.headers.cookie?.match(/(?:^|; *)toy_guest=([a-f0-9-]{36})(?:;|$)/)?.[1];
   const row = token && find.get(token);
   if (row) return {id:token,state:JSON.parse(row.state)};
@@ -134,6 +142,30 @@ async function readJson(req,limit) {
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/toy/')) {
+      const methods = toyRoutes.get(url.pathname);
+      const origin = req.headers.origin;
+      if (!methods || !toyOrigins.has(origin)) return json(res,403,{error:'Toy 请求来源或路径无效。'});
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', methods.join(', '));
+        return res.writeHead(204).end();
+      }
+      if (!methods.includes(req.method)) return json(res,405,{error:'请求方法不受支持。'});
+      const proof = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+      if (!proof) return json(res,401,{error:'请先读取 Toy 云存档。'});
+      const id = 'toy:' + createHash('sha256').update(proof).digest('hex');
+      const row = find.get(id);
+      if (url.pathname === '/api/toy/session') {
+        if (!row) save.run(id,JSON.stringify(defaults));
+        return json(res,200,{ready:true});
+      }
+      if (!row) return json(res,401,{error:'Toy 存档会话尚未建立。'});
+      req.toyVisitor = {id,state:JSON.parse(row.state)};
+      url.pathname = url.pathname.replace('/api/toy/', '/api/');
+    }
     const {pathname:path}=url;
     const adminRoute = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/');
     if (adminRoute && !isLocalAdmin(req)) return json(res, 403, {error:'后台仅可通过密码保护的网关访问。'});
@@ -217,7 +249,7 @@ createServer(async (req, res) => {
     if (path==='/api/inventory') {
       if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res).id));
       if (req.method!=='PATCH') return json(res,405,{error:'请求方法不受支持。'});
-      if (req.headers['sec-fetch-site']==='cross-site') return json(res,403,{error:'请从游戏内操作。'});
+      if (!req.toyVisitor && req.headers['sec-fetch-site']==='cross-site') return json(res,403,{error:'请从游戏内操作。'});
       const body=await readJson(req,4096);
       if (body.error) return json(res,body.status,{error:body.error});
       const visitor=visitorFor(req,res);
@@ -276,7 +308,7 @@ createServer(async (req, res) => {
       if (req.method !== 'GET' && req.method !== 'PATCH') return json(res, 405, {error:'请求方法不受支持'});
       let update;
       if (req.method === 'PATCH') {
-        if (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, {error:'请求格式不受支持'});
+        if ((!req.toyVisitor && req.headers['sec-fetch-site'] === 'cross-site') || req.headers['content-type']?.split(';')[0] !== 'application/json') return json(res, 415, {error:'请求格式不受支持'});
         const chunks = [];
         let bytes = 0;
         for await (const chunk of req) {

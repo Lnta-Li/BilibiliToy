@@ -4,3 +4,4 @@ public/media/background.mp4
 test-inventory.sqlite*
 
 .workbuddy/
+dist/
