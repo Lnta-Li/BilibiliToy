@@ -379,6 +379,11 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       return {status:200,...rules};
     },
     balance(visitor) {return JSON.parse(player.get(visitor)?.data ?? '{}').balance ?? startingCoins;},
+    // 新账户（游客与正式）余额从 0 起步，哈皮币改由系统邮件的附件发放。
+    seedNewAccount(visitor) {
+      if (player.get(visitor)) return;
+      store.run(visitor,JSON.stringify({revision:0,items:[],balance:0,trades:[]}));
+    },
     accountAssets(visitor, defs) {
       const state=entry(visitor,false);
       const counts=new Map();

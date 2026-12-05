@@ -2,21 +2,21 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { currencyName } from './public/inventory-model.js';
 
 const welcome = {
-  subject:'欢迎来到前哨：新兵补给已送达',
-  body:'欢迎加入前哨！前往仓库整理装备，到交易行挑选物资，再选一张地图熟悉战区。附件里的哈皮币是你的新兵补给，记得领取。祝你行动顺利！',
-  coins:10_000_000
+  subject:'欢迎加入洲洲：新兵补给已送达',
+  body:'欢迎加入洲洲！前往仓库整理装备，到交易行挑选物资，再选一张地图熟悉战区。附件里的哈皮币是你的新兵补给，记得领取。祝你行动顺利！',
+  coins:1_000_000
 };
 const starter = {
-  subject:'前哨出勤补给',
-  body:'欢迎来到前哨！附件是一套出勤装备，包括头甲、M7、安全箱、胸挂、背包、240 发 6.8×51 毫米弹药和医疗维修物资。领取后到仓库整理装备，祝你行动顺利！',
-  coins:0
+  subject:'洲洲首登补给',
+  body:'欢迎来到洲洲！附件是一套出勤装备，包括头甲、M7、安全箱、胸挂、背包、240 发 6.8×51 毫米弹药和医疗维修物资。领取后到仓库整理装备，祝你行动顺利！',
+  coins:500_000
 };
 const starterQuantities = new Map([
-  ['reference-11010006003',1], ['reference-11050006003',1], ['reference-18010000016',1],
-  ['reference-18100000002',1], ['reference-safe-2x2',1], ['reference-11070004004',1],
-  ['reference-11080006004',1], ['reference-37150500001',4], ['reference-14020000006',1],
-  ['reference-14070000008',3], ['reference-14050000003',1], ['reference-14040000001',1],
-  ['reference-14060000003',1], ['reference-14060000004',1], ['reference-14030000003',1]
+  ['reference-11010003004',1], ['reference-11050003003',1], ['reference-18010000015',1],
+  ['reference-18100000002',1], ['reference-safe-2x2',1], ['reference-11070003004',1],
+  ['reference-11080003004',1], ['reference-37100300001',4], ['reference-14020000004',1],
+  ['reference-14050000002',1], ['reference-14040000001',1], ['reference-14060000007',1],
+  ['reference-14060000008',1], ['reference-14030000002',1]
 ]);
 const defaultTemplates = new Map([
   ['starter-gear',{...starter,items:[...starterQuantities].map(([id,quantity])=>({id,quantity}))}],
@@ -278,7 +278,7 @@ export function createAccounts(db, inventory, now=Date.now) {
     catch {return false;}
     return !data.items?.length&&!data.trades?.length
       &&!Object.keys(data.warehouseUpgrades ?? {}).length
-      &&data.balance===undefined;
+      &&(data.balance===undefined||data.balance===0);
   }
 
   function eraseRows(rows) {
@@ -297,6 +297,7 @@ export function createAccounts(db, inventory, now=Date.now) {
       transaction(()=>{
         createVisitor();
         createAccount(visitor,contactChannel(visitor),kind);
+        inventory.seedNewAccount(visitor);
         if (kind==='registered') sendTemplate(visitor,'welcome');
         sendTemplate(visitor,'starter-gear');
       });
