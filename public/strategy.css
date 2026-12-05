@@ -1,0 +1,520 @@
+/* ============================================================
+   战略板（地图选择）
+   ------------------------------------------------------------
+   沙盘画布挂在 body 下（.shell 之外），按 16:9 铺满窗口；
+   点位用画布百分比定位，窗口比例变化时仍贴合地形。
+   界面层（标题、战区列表、详情、部署）留在 .shell 内，
+   沿用特战干员页的面板语言：毛玻璃 + 1px 强调条 + 圆角 12px。
+   ============================================================ */
+
+/* ---------- 沙盘画布 ----------
+   层级：地形(0) < 点位(1) < .shell(2)。
+   z-index 不能用 -1：-1 会把地形放到 .shell 的 backdrop root 之外，
+   面板与选中标签的 backdrop-filter 就拿不到背后内容（模糊完全失效）。
+   点位刻意压在 .shell 之下 —— 面板、列表、详情都会遮住底下的图标，
+   任何窗口比例下图标都不会浮到界面之上。 */
+.strategy-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #05090c;
+}
+.strategy-scene[hidden] { display: none; }
+
+/* 点位层：位于 .shell 之下。shell 在战略板下不拦截点击，只由实际面板接收，
+   所以点位仍可点中，同时面板能遮挡图标。 */
+.strategy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.strategy-overlay[hidden] { display: none; }
+.strategy-overlay .strategy-pin { pointer-events: auto; }
+
+/* 战略板下 .shell 整体不拦截点击，空白处穿透到下面的点位层 */
+.shell[data-view="strategy"],
+.shell[data-view="strategy"] .strategy-layout { pointer-events: none; }
+.shell[data-view="strategy"] .strategy-head,
+.shell[data-view="strategy"] .strategy-side,
+.shell[data-view="strategy"] .strategy-detail,
+.shell[data-view="strategy"] .strategy-confirm { pointer-events: auto; }
+.strategy-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* 16:9 铺满：宽高取较大者，超出部分由 .strategy-scene 裁掉 */
+  width: max(100vw, calc(100vh * 16 / 9));
+  height: max(100vh, calc(100vw * 9 / 16));
+  transform: translate(-50%, -50%);
+}
+.strategy-terrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(.92) contrast(1.04);
+  /* 进入时缓慢推近，模拟镜头落位 */
+  animation: strategy-drift 22s cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes strategy-drift {
+  from { transform: scale(1.09); }
+  to { transform: scale(1.02); }
+}
+
+/* 细网格：叠在地形上，呼应参考图的战术沙盘感 */
+.strategy-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#9fd4e60f 1px, transparent 1px),
+    linear-gradient(90deg, #9fd4e60f 1px, transparent 1px);
+  background-size: 4.5% 8%;
+  mask-image: radial-gradient(ellipse at 58% 48%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse at 58% 48%, #000 30%, transparent 78%);
+  pointer-events: none;
+}
+
+/* 暗角：压住四边，让界面层更易读 */
+.strategy-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #04080bf2 0%, #04080bc4 18%, #04080b40 34%, transparent 52%),
+    linear-gradient(0deg, #04080be6 0%, #04080b80 18%, transparent 40%),
+    linear-gradient(180deg, #04080bb3 0%, transparent 22%);
+  pointer-events: none;
+}
+
+/* ---------- 点位 ---------- */
+.strategy-pins {
+  position: absolute;
+  inset: 0;
+}
+.strategy-pin {
+  position: absolute;
+  left: var(--pin-x);
+  top: var(--pin-y);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* 以图标中心为锚点，坐标即图标中心 */
+  transform: translate(-50%, -50%);
+  min-height: 0;
+  --pin-scale: 1;
+  --pin-k: 0;
+  animation: pin-rise .6s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(var(--pin-order) * 70ms + 120ms);
+}
+.strategy-pin:hover, .strategy-pin:focus-visible { background: none; }
+@keyframes pin-rise {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)) scale(.86); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.strategy-pin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: #e3edf3;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-shadow: 0 2px 10px #000000cc, 0 0 2px #00000099;
+  transition: color .22s ease, background-color .22s ease, border-color .22s ease, transform .22s ease;
+}
+.strategy-pin-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8299ac;
+  transition: background-color .22s ease, box-shadow .22s ease;
+}
+
+.strategy-pin-art {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1), filter .32s ease;
+  filter: drop-shadow(0 8px 18px #000000cc) brightness(1.06);
+}
+.strategy-pin-art img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+/* 底座光圈分前后两层，模拟环抱住图标底座：
+   ::before 是完整椭圆环，画在图标下层 —— 位于图标背面的后半弧被图标本体挡住；
+   ::after 是同一个环的前半弧（clip 掉上半），画在图标上层 —— 压在图标前面。 */
+.strategy-pin-art::before,
+.strategy-pin-art::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 74%;
+  width: 86px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #0ff798;
+  background: radial-gradient(ellipse at center, #0ff79855, transparent 68%);
+  opacity: var(--pin-k);
+  transform: translate(-50%, -50%) scale(calc(.7 + var(--pin-k) * .3));
+  transition: opacity .3s ease, transform .3s ease;
+  pointer-events: none;
+}
+.strategy-pin-art::before { z-index: 0; }
+.strategy-pin-art::after {
+  z-index: 2;
+  /* 只保留中心线以下的部分 = 靠近观众的前半弧；左右各外扩 30% 避免切掉弧线两端 */
+  clip-path: inset(50% -30% -60% -30%);
+}
+
+.strategy-pin:hover { --pin-scale: 1.1; }
+.strategy-pin:hover .strategy-pin-art { transform: translateY(-3px) scale(var(--pin-scale)); }
+.strategy-pin:hover .strategy-pin-label { color: #ffffff; }
+
+.strategy-pin[aria-checked="true"] { --pin-k: 1; }
+.strategy-pin[aria-checked="true"] .strategy-pin-art {
+  transform: translateY(-4px) scale(1.16);
+  filter: drop-shadow(0 8px 20px #0ff79866) drop-shadow(0 6px 14px #000000b3);
+}
+.strategy-pin[aria-checked="true"] .strategy-pin-label {
+  border-color: #0ff79866;
+  background: #0ff7981f;
+  color: #0ff798;
+  /* 选中标签：毛玻璃底，地形与图标边缘在胶囊后被柔化 */
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+}
+.strategy-pin[aria-checked="true"] .strategy-pin-label::before {
+  background: #0ff798;
+  box-shadow: 0 0 8px #0ff798;
+}
+/* 选中点位持续脉冲：扩散光晕挂在下层完整环上，从图标背后透出来 */
+.strategy-pin[aria-checked="true"] .strategy-pin-art::before {
+  animation: pin-pulse 2.4s ease-out infinite;
+}
+@keyframes pin-pulse {
+  0% { box-shadow: 0 0 0 0 #0ff79866; }
+  70% { box-shadow: 0 0 0 22px #0ff79800; }
+  100% { box-shadow: 0 0 0 0 #0ff79800; }
+}
+
+.strategy-pin:focus-visible { outline: none; }
+.strategy-pin:focus-visible .strategy-pin-label {
+  border-color: #83ddc4;
+  background: #83ddc41f;
+}
+
+/* ---------- 界面层 ---------- */
+/* 战略板全屏沉浸：隐藏共享顶栏，沙盘铺满。
+   .shell 默认是 1600×900 设计画布且 overflow:clip；战略板要撑满视口，
+   所以放开裁剪并让它按视口高度铺开，底部横条才能贴到页面底端。 */
+.shell[data-view="strategy"] .mast { display: none; }
+.shell[data-view="strategy"] {
+  height: calc(100vh / var(--game-scale, 1));
+  overflow: visible;
+}
+
+.strategy-layout {
+  --st-panel: linear-gradient(155deg, rgb(20 32 41 / 42%) 0%, rgb(11 20 25 / 46%) 62%, rgb(9 17 22 / 50%) 100%);
+  --st-line: #8299ac2e;
+  --st-line-strong: #8299ac55;
+  --st-text: #e3edf3;
+  --st-dim: #a9bcc8;
+  --st-accent: #0ff798;
+  position: relative;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr) 216px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head head head"
+    "side .    ."
+    "detail detail confirm";
+  gap: 14px 22px;
+  min-width: 0;
+  min-height: 0;
+  /* .shell 是 1600×900 的固定设计画布，窗口比例更宽时它上下会留白。
+     这里把高度撑到视口高（换算成设计坐标），底部横条才能贴到真正的页面底端。 */
+  height: calc(100vh / var(--game-scale, 1));
+  /* 底部只留短边距 */
+  padding-block: 22px 14px;
+  color: var(--st-text);
+}
+
+.strategy-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.strategy-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: #0d171cd9;
+  color: var(--st-accent);
+  transition: background-color .18s ease, border-color .18s ease, transform .16s ease;
+}
+.strategy-back svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.strategy-back:hover {
+  border-color: #0ff79866;
+  background: #0ff7981f;
+  transform: translateX(-2px);
+}
+.strategy-head h2 {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--st-line-strong);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-shadow: 0 2px 18px #000000b3;
+}
+
+/* ---------- 战区列表 ---------- */
+.strategy-side {
+  grid-area: side;
+  align-self: start;
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 12px 12px;
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
+  background: var(--st-panel);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 18px 48px #02060780, inset 0 1px 0 #ffffff0f;
+}
+.strategy-side-title {
+  margin: 0;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid var(--st-line);
+  color: var(--st-dim);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .24em;
+}
+.strategy-list { display: grid; gap: 15px; }
+
+.strategy-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+.strategy-item:hover { border-color: var(--st-line-strong); background: #ffffff0a; }
+.strategy-item img {
+  display: block;
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px #00000099);
+  transition: transform .22s ease;
+}
+.strategy-item:hover img { transform: scale(1.08); }
+.strategy-item strong {
+  display: block;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.strategy-item small {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--st-dim);
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.strategy-item[aria-checked="true"] {
+  border-color: #0ff79859;
+  background: #0ff7981f;
+  box-shadow: inset 2px 0 0 var(--st-accent);
+}
+.strategy-item[aria-checked="true"] strong { color: var(--st-accent); }
+.strategy-item:focus-visible { outline: 2px solid #83ddc4; outline-offset: 1px; }
+
+/* ---------- 详情：页面底部横条 ---------- */
+.strategy-detail {
+  grid-area: detail;
+  position: relative;
+  align-self: end;
+  display: grid;
+  /* 左栏要容下「地图名 + 两个标签」同行，宽度给足 */
+  grid-template-columns: minmax(240px, 380px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 28px;
+  min-width: 0;
+  padding: 13px 22px 13px 26px;
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
+  background: var(--st-panel);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 18px 48px #02060780, inset 0 1px 0 #ffffff0f;
+}
+/* 左侧强调条：与干员详情面板同一条语言 */
+.strategy-detail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, transparent, var(--st-accent) 18%, var(--st-accent) 82%, transparent);
+  box-shadow: 0 0 14px #0ff79866;
+}
+/* 左栏：名称 + 标签（同行） + 区域 */
+.strategy-detail-head {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+/* 名称与标签同行：标签跟在地图名后面，整块少一行高度 */
+.strategy-detail-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-width: 0;
+}
+.strategy-detail-title h3 { flex: none; }
+.strategy-detail-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.strategy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 9px;
+  border: 1px solid #0ff79859;
+  border-radius: 999px;
+  background: #0ff7981f;
+  color: var(--st-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  white-space: nowrap;
+}
+.strategy-tag::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+.strategy-tag--risk { border-color: #f1d29a59; background: #f1d29a1f; color: #f1d29a; }
+.strategy-detail h3 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: .03em;
+  text-shadow: 0 4px 26px #00000080;
+}
+.strategy-detail-region {
+  margin: 0;
+  color: var(--st-text);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .04em;
+}
+/* 右栏：正文。限宽避免右侧大片空白，文字左对齐 */
+.strategy-detail p.strategy-detail-body {
+  margin: 0;
+  padding-left: 28px;
+  border-left: 1px solid var(--st-line);
+  color: #cddbe4;
+  font-size: 14.5px;
+  line-height: 1.72;
+  max-width: 68ch;
+}
+/* 切换战区时的内容换入 */
+.strategy-detail.is-switching .strategy-detail-head,
+.strategy-detail.is-switching .strategy-detail-body {
+  animation: detail-swap .34s cubic-bezier(.2, .8, .2, 1) both;
+}
+.strategy-detail.is-switching .strategy-detail-body { animation-delay: 70ms; }
+@keyframes detail-swap {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.strategy-confirm {
+  grid-area: confirm;
+  align-self: end;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: .16em;
+  box-shadow: 0 10px 28px #0ff79833, inset 0 1px 0 #ffffff59;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.strategy-confirm:hover { transform: translateY(-1px); box-shadow: 0 14px 34px #0ff7984d, inset 0 1px 0 #ffffff59; }
+/* 当前已是该战区：不用半透明，改成描边态，文字保持可读 */
+.strategy-confirm:disabled {
+  background: #0ff7981a;
+  border-color: #0ff79859;
+  color: var(--st-accent);
+  cursor: default;
+  box-shadow: none;
+  transform: none;
+  backdrop-filter: blur(10px);
+}
+
+/* 减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  .strategy-terrain { animation: none; }
+  .strategy-pin { animation: none; }
+  .strategy-pin[aria-checked="true"] .strategy-pin-art::before { animation: none; }
+  .strategy-detail.is-switching > * { animation: none; }
+}

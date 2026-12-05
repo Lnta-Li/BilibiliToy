@@ -135,8 +135,11 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     const art=element('div','market-art');
     decorate(art,item);
     art.append(image(item));
+    // 名称浮在图标区右上角，下方信息行只留类型与价格，卡片更紧凑
+    art.append(element('strong','market-item-name',item.name));
     const details=element('div','market-card-details');
-    details.append(element('strong','market-item-name',item.name));
+    // 手机端横向卡片需要名称在信息区里；桌面端隐藏这一份，用浮在图标上的那份
+    details.append(element('strong','market-item-name market-item-name--inline',item.name));
     const meta=element('div','market-card-meta');
     meta.append(element('span','',action==='buy' ? types[item.type].label : '库存 '+format(owned)));
     const price=summary.ask;

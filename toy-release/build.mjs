@@ -9,10 +9,10 @@ if (backend.protocol !== 'https:' && backend.hostname !== '127.0.0.1') {
   throw Error('Toy API must use HTTPS outside local testing.');
 }
 const clientFiles = [
-  'index.html', 'lobby.css', 'operators.css', 'inventory.css', 'market.css', 'mobile.css',
+  'index.html', 'lobby.css', 'operators.css', 'inventory.css', 'market.css', 'mobile.css', 'strategy.css',
   'site-interactions.js', 'lobby.js', 'operators.js', 'inventory.js', 'inventory-model.js',
   'market-ui.js', 'toast.js', 'item-menu.js', 'media/lobby-background.jpg',
-  'media/default-avatar.svg', 'media/outpost.jpg', 'fonts', 'icons', 'safebox', 'slot-placeholder'
+  'media/default-avatar.svg', 'media/outpost.jpg', 'media/strategy', 'fonts', 'icons', 'safebox', 'slot-placeholder'
 ];
 
 for (const file of clientFiles) {

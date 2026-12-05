@@ -1,5 +1,5 @@
 {
-  "profile": {"name":"本地访客","coins":12400},
+  "profile": {"name":"本地访客","coins":1000000},
   "maps": [
     {"id":"inlet","name":"零号大坝","image":"media/maps/p7-m1-5.jpg","region":"河谷 · 水利设施","mode":"烽火地带","risk":"普通","description":"阿萨拉前国王委托哈夫克建造的大型水电工程，曾为全国供水供电。内乱使设施停摆，坝区如今由阿萨拉卫队控制。"},
     {"id":"ridge","name":"巴克什","image":"media/maps/p7-m1-1.jpg","region":"海港 · 新城与老城","mode":"烽火地带","risk":"困难","description":"阿萨拉的重要港口与哈夫克总部所在地，市中心矗立着哈夫克尖塔。2035 年的冲突将城市分为两片，新城归哈夫克控制，老城由阿萨拉卫队占据。"},

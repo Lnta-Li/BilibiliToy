@@ -169,7 +169,7 @@ function sortWarehouse(items,defs,area,getGrid) {
   return arranged;
 }
 
-export function createInventory(db,{startingCoins=12400,now=Date.now,random=Math.random}={}) {
+export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=Math.random}={}) {
   db.exec(`CREATE TABLE IF NOT EXISTS item_definitions (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS deleted_item_definitions (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS player_inventories (visitor TEXT PRIMARY KEY, data TEXT NOT NULL);

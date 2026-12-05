@@ -9,7 +9,7 @@ const panel = $('panel');
 const content = $('panel-content');
 const backdrop = document.querySelector('.backdrop');
 const shell = document.querySelector('.shell');
-const titles = { profile:'用户资料', maps:'切换地图', storage:'仓库', operators:'特战干员', division:'部门', market:'交易行', workbench:'改枪台', mail:'邮件', settings:'玩家设置', loadout:'配装', depart:'出发准备' };
+const titles = { profile:'用户资料', maps:'战略板', storage:'仓库', operators:'特战干员', division:'部门', market:'交易行', workbench:'改枪台', mail:'邮件', settings:'玩家设置', loadout:'配装', depart:'出发准备' };
 const number = new Intl.NumberFormat('zh-CN');
 let model;
 let pending = false;
@@ -18,6 +18,32 @@ let rosterSnapshot;
 let settingsTab = 'play';
 let testSaveMeta;
 const screens = new Set(['profile','storage','division','market','workbench','mail','settings']);
+// 战略板点位坐标（画布百分比，以图标中心为锚点）。
+// 布局参考战略板原图：零号大坝居中偏上，长弓溪谷在左上，巴克什与潮汐监狱在左下，
+// AZ3 与航天基地在右侧。
+// 约束：左侧战区列表占 x < 20%，底部详情横条占 y > 72%，点位整体避开这两块。
+const PIN_LAYOUT = {
+  inlet:  { x: 42, y: 26 },
+  valley: { x: 27, y: 45 },
+  ridge:  { x: 35, y: 60 },
+  prison: { x: 51, y: 67 },
+  az3:    { x: 69, y: 55 },
+  works:  { x: 84, y: 62 }
+};
+const PIN_LAYOUT_MOBILE = {
+  inlet:  { x: 41.2, y: 31.1 },
+  valley: { x: 17.0, y: 41.6 },
+  ridge:  { x: 31.7, y: 56.4 },
+  prison: { x: 48.8, y: 63.1 },
+  az3:    { x: 65.5, y: 52.5 },
+  works:  { x: 80.9, y: 43.8 }
+};
+function pinPosition(id) {
+  const table = MOBILE ? PIN_LAYOUT_MOBILE : PIN_LAYOUT;
+  return table[id] ?? { x: 50, y: 50 };
+}
+// 战略板当前预览的战区（未部署前不写服务器）
+let previewMap;
 
 const DESIGN_WIDTH = 1600;
 const DESIGN_HEIGHT = 900;
@@ -119,10 +145,12 @@ function render() {
   }
   const map = catalog.maps.find(item => item.id === state.map);
   $('map-name').textContent = map.name;
+  $('map-region').textContent = map.region ?? '';
   $('mode').textContent = map.mode;
   $('risk').textContent = map.risk;
   const operator = catalog.operators.find(item => item.id === state.operator);
   $('operator').textContent = operator.name;
+  $('operator-role').textContent = operator.role ?? '';
   $('operator-avatar').src = operator.avatar;
   $('username').textContent = catalog.profile.name;
   $('coins').textContent = number.format(currentBalance() ?? catalog.profile.coins);
@@ -131,6 +159,7 @@ function render() {
   applyAppearance(model.appearance);
   if (screen==='storage') void openInventory();
   else if (screen==='market') void openMarket();
+  else if (screen==='strategy') renderStrategy();
   else if (screens.has(screen)) renderScreenContent(screen);
 }
 
@@ -147,6 +176,105 @@ async function update(patch) {
     notify('大厅设置未保存，请重试');
     return false;
   } finally { pending = false; }
+}
+
+/* ---------- 战略板（地图选择） ---------- */
+
+function pinImage(id) {
+  return 'media/strategy/pins/' + id + '.png';
+}
+
+function renderStrategy() {
+  const {catalog, state} = model;
+  const maps = catalog.maps;
+  if (!maps.some(item => item.id === previewMap)) previewMap = state.map;
+
+  const pins = $('strategy-pins');
+  const list = $('strategy-list');
+  pins.replaceChildren();
+  list.replaceChildren();
+
+  maps.forEach((map, index) => {
+    const position = pinPosition(map.id);
+
+    // 沙盘点位
+    const pin = node('button','strategy-pin');
+    pin.type = 'button';
+    pin.setAttribute('role','radio');
+    pin.setAttribute('aria-checked',String(map.id === previewMap));
+    pin.setAttribute('aria-label',map.name);
+    pin.style.setProperty('--pin-x',position.x + '%');
+    pin.style.setProperty('--pin-y',position.y + '%');
+    pin.style.setProperty('--pin-order',String(index));
+    const art = node('span','strategy-pin-art');
+    const image = document.createElement('img');
+    image.src = pinImage(map.id);
+    image.alt = '';
+    image.loading = 'lazy';
+    image.draggable = false;
+    // 图标缺失时退回文字标记，不留破图
+    image.addEventListener('error',() => { art.classList.add('is-fallback'); image.remove(); });
+    art.append(image);
+    pin.append(node('span','strategy-pin-label',map.name),art);
+    pin.addEventListener('click',() => selectMap(map.id));
+    pins.append(pin);
+
+    // 左侧战区列表
+    const item = node('button','strategy-item');
+    item.type = 'button';
+    item.setAttribute('role','radio');
+    item.setAttribute('aria-checked',String(map.id === previewMap));
+    const thumb = document.createElement('img');
+    thumb.src = pinImage(map.id);
+    thumb.alt = '';
+    thumb.loading = 'lazy';
+    thumb.draggable = false;
+    thumb.addEventListener('error',() => thumb.remove());
+    const copy = node('span');
+    copy.append(node('strong',null,map.name),node('small',null,map.region ?? map.mode));
+    item.append(thumb,copy);
+    item.addEventListener('click',() => selectMap(map.id));
+    list.append(item);
+  });
+
+  renderStrategyDetail();
+}
+
+function renderStrategyDetail() {
+  const {catalog, state} = model;
+  const map = catalog.maps.find(item => item.id === previewMap) ?? catalog.maps[0];
+  const detail = $('strategy-detail');
+  const tags = node('div','strategy-detail-tags');
+  tags.append(node('span','strategy-tag',map.mode),node('span','strategy-tag strategy-tag--risk',map.risk));
+  // 底部横条：左栏放标签/名称/区域，右栏放正文
+  // 标签与地图名同行（名称在左、标签紧随其后），省掉一行高度
+  const title = node('div','strategy-detail-title');
+  title.append(node('h3',null,map.name), tags);
+  const head = node('div','strategy-detail-head');
+  head.append(title, node('p','strategy-detail-region',map.region ?? ''));
+  detail.replaceChildren(head, node('p','strategy-detail-body',map.description ?? ''));
+  // 内容换入动画
+  detail.classList.remove('is-switching');
+  void detail.offsetWidth;
+  detail.classList.add('is-switching');
+  const confirm = $('strategy-confirm');
+  const current = map.id === state.map;
+  confirm.disabled = current;
+  confirm.textContent = current ? '当前战区' : '部署';
+}
+
+function selectMap(id) {
+  if (previewMap === id) return;
+  previewMap = id;
+  // 点位与列表按下标一一对应，同步选中态
+  const index = model.catalog.maps.findIndex(item => item.id === id);
+  for (const [i, pin] of [...$('strategy-pins').children].entries()) {
+    pin.setAttribute('aria-checked',String(i === index));
+  }
+  for (const [i, item] of [...$('strategy-list').children].entries()) {
+    item.setAttribute('aria-checked',String(i === index));
+  }
+  renderStrategyDetail();
 }
 
 function renderScreenContent(next) {
@@ -378,6 +506,9 @@ function showScreen(next) {
   $('lobby-screen').hidden = next !== 'lobby';
   $('operators-screen').hidden = next !== 'operators';
   $('roster-scene').hidden = next !== 'operators';
+  $('strategy-screen').hidden = next !== 'strategy';
+  $('strategy-scene').hidden = next !== 'strategy';
+  $('strategy-overlay').hidden = next !== 'strategy';
   $('inventory-screen').hidden = next !== 'storage';
   $('market-screen').hidden = next !== 'market';
   if (next!=='market') closeMarket();
@@ -392,6 +523,10 @@ function showScreen(next) {
   if (next === 'operators' && model) {
     resetOperator(model.state.operator);
     refreshDock();
+  }
+  if (next === 'strategy' && model) {
+    previewMap = model.state.map;
+    renderStrategy();
   }
   if (next==='storage' && model) void openInventory();
   else if (next==='market' && model) void openMarket();
@@ -409,7 +544,9 @@ function goTo(next) {
 
 function syncScreen() {
   const section = location.hash.slice(1);
-  showScreen(location.pathname === '/operators' ? 'operators' : screens.has(section) ? section : 'lobby');
+  if (location.pathname === '/operators') return showScreen('operators');
+  if (section === 'strategy') return showScreen('strategy');
+  return showScreen(screens.has(section) ? section : 'lobby');
 }
 
 function show(view) {
@@ -471,7 +608,20 @@ document.querySelectorAll('.confirm-operator').forEach(button => button.addEvent
   if (saved && screen === 'operators') goTo('lobby');
 }));
 $('screen-back').addEventListener('click', () => goTo('lobby'));
-$('open-map').addEventListener('click', () => show('maps'));
+$('open-map').addEventListener('click', () => goTo('strategy'));
+$('strategy-back').addEventListener('click', () => goTo('lobby'));
+$('strategy-confirm').addEventListener('click', async () => {
+  const button = $('strategy-confirm');
+  if (pending || !model || button.disabled) return;
+  button.disabled = true;
+  const saved = await update({map: previewMap});
+  if (saved) {
+    notify('已部署至 ' + model.catalog.maps.find(item => item.id === previewMap).name);
+    goTo('lobby');
+  } else {
+    button.disabled = false;
+  }
+});
 $('squad').addEventListener('change', async event => {
   if (!await update({squad:event.target.checked})) event.target.checked = model?.state.squad ?? false;
 });

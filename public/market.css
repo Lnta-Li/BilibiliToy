@@ -89,7 +89,7 @@
 .market-listing-slot button { min-height: 32px; padding: 0 8px; border: 1px solid var(--market-line); border-radius: 4px; background: #243743; font-size: 12px; }
 .market-card {
   display: grid;
-  grid-template-rows: 122px auto;
+  grid-template-rows: 112px auto;
   min-width: 0;
   padding: 0;
   overflow: hidden;
@@ -100,19 +100,41 @@
 }
 .market-card:hover { border-color: #7896a8; background: #21323e; }
 .market-art {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 0;
   place-items: center;
-  padding: 8px 12px;
+  padding: 26px 12px 8px;
   background: var(--item-quality, #22323e);
   border-bottom: 1px solid color-mix(in srgb, var(--quality-ink, #7896a8) 52%, transparent);
 }
 .market-art img { display: block; max-width: 100%; width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: drop-shadow(0 3px 5px #0008); }
 .market-image-fallback { color: var(--market-muted); }
-.market-card-details { display: grid; align-content: center; gap: 4px; padding: 9px 11px 10px; }
+/* 物品名称：浮在图标区左上角，左对齐 */
+.market-art .market-item-name {
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  max-width: calc(100% - 18px);
+  padding: 2px 8px 3px;
+  border-radius: 5px;
+  background: #0c141ac4;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--quality-ink, #e3edf3);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  line-height: 1.35;
+  text-align: left;
+  text-shadow: 0 1px 4px #000000b3;
+}
+.market-card-details { display: grid; align-content: center; padding: 7px 11px 8px; }
 .market-item-name { display: block; min-width: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.market-card-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; color: var(--market-muted); font-size: 12px; }
+/* 手机端专用的行内名称：桌面端不显示 */
+.market-item-name--inline { display: none; }
+.market-card-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; color: var(--market-muted); font-size: 12px; }
 .market-price { color: var(--market-gold); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .market-money { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .market-order-total .currency-icon { width: 17px; height: 17px; }

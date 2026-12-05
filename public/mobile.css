@@ -44,52 +44,72 @@ html[data-device="mobile"] .shell > main {
   min-height: 0;
 }
 
-/* 非大厅页：左上角返回三角 + 当前界面名称 */
+/* 非大厅页：返回标贴在屏幕左上角（灵动岛上方），标题居顶部正中 */
 html[data-device="mobile"] .screen-head {
   grid-area: head;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
   min-height: var(--m-header-height);
   padding: 0 2px;
 }
 html[data-device="mobile"] .shell[data-view="lobby"] .screen-head { display: none; }
-html[data-device="mobile"] .screen-back {
+html[data-device="mobile"] .screen-back,
+html[data-device="mobile"] .strategy-back {
+  /* 脱离文档流，贴视口左上角；位于灵动岛上方的小屏安全区内 */
+  position: fixed;
+  left: calc(env(safe-area-inset-left, 0px) * .28 + 6px);
+  top: calc(var(--m-vt, 0px) + 16px);
+  z-index: 6;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   min-height: 0;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
+  border: 1px solid #0ff79838;
+  border-radius: 11px;
+  background: #0b1714b8;
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
   color: var(--accent);
   transition: background-color .16s ease, border-color .16s ease, transform .12s ease;
 }
-html[data-device="mobile"] .screen-back svg {
-  width: 21px;
-  height: 21px;
+/* 可点击区域比显示区域大一圈（上下左右各外扩 10px），方便拇指点按 */
+html[data-device="mobile"] .screen-back::before,
+html[data-device="mobile"] .strategy-back::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+html[data-device="mobile"] .screen-back svg,
+html[data-device="mobile"] .strategy-back svg {
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.1;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 7px #0ff79855);
 }
 html[data-device="mobile"] .screen-back:hover,
-html[data-device="mobile"] .screen-back:focus-visible {
-  border-color: #0ff7983d;
-  background: #0ff79812;
+html[data-device="mobile"] .screen-back:focus-visible,
+html[data-device="mobile"] .strategy-back:hover,
+html[data-device="mobile"] .strategy-back:focus-visible {
+  border-color: #0ff79880;
+  background: #0ff7981f;
   outline: none;
 }
-html[data-device="mobile"] .screen-back:active { transform: scale(.93); }
+html[data-device="mobile"] .screen-back:active,
+html[data-device="mobile"] .strategy-back:active { transform: scale(.92); }
 html[data-device="mobile"] .screen-head h2 {
   margin: 0;
   color: var(--ink);
   font-size: 15px;
   font-weight: 750;
-  letter-spacing: .08em;
+  letter-spacing: .12em;
+  text-shadow: 0 1px 8px #00000099;
 }
 html[data-device="mobile"] .screen-head h2::before {
   content: "";
@@ -129,8 +149,8 @@ html[data-device="mobile"] .profile {
   max-width: 104px;
   min-height: 30px;
   gap: 4px;
-  padding: 2px 5px 2px 3px;
-  border-radius: 5px;
+  padding: 2px 9px 2px 3px;
+  border-radius: 999px;
 }
 html[data-device="mobile"] .profile img { width: 22px; height: 22px; }
 html[data-device="mobile"] .profile strong { max-width: 66px; font-size: 11px; }
@@ -167,19 +187,24 @@ html[data-device="mobile"] .account {
 }
 html[data-device="mobile"] .balance {
   gap: 3px;
+  min-height: 30px;
+  height: 30px;
   margin: 0 1px 0 0;
-  padding: 0;
+  padding: 0 8px 0 5px;
+  border-radius: 999px;
 }
 html[data-device="mobile"] .balance strong { font-size: 11.5px; }
 html[data-device="mobile"] .currency-icon { width: 14px; height: 14px; }
 html[data-device="mobile"] .account button {
   min-width: 30px;
   width: 30px;
+  height: 30px;
   min-height: 30px;
   padding: 0;
-  border-radius: 5px;
+  border-radius: 8px;
   font-size: 15px;
 }
+html[data-device="mobile"] .account button svg { width: 16px; height: 16px; }
 
 /* ============================================================
    游戏大厅
@@ -195,38 +220,66 @@ html[data-device="mobile"] .operator-area {
 }
 html[data-device="mobile"] .operator {
   max-width: 220px;
-  gap: 7px;
-  padding: 4px 5px 4px 7px;
-  border-radius: 6px;
+  gap: 8px;
+  padding: 6px 7px 6px 11px;
+  border-radius: 8px;
+  background: linear-gradient(155deg, rgb(20 32 41 / 34%) 0%, rgb(11 20 25 / 40%) 62%, rgb(9 17 22 / 46%) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
 }
-html[data-device="mobile"] .operator img { width: 36px; height: 36px; }
-html[data-device="mobile"] .operator small { font-size: 10px; margin-bottom: 1px; }
-html[data-device="mobile"] .operator strong { font-size: 13px; }
+html[data-device="mobile"] .operator::before { top: 8px; bottom: 8px; }
+html[data-device="mobile"] .operator:hover { transform: none; }
+html[data-device="mobile"] .operator-avatar { width: 38px; height: 38px; border-radius: 7px; }
+html[data-device="mobile"] .operator small { font-size: 9.5px; letter-spacing: .14em; margin-bottom: 1px; }
+html[data-device="mobile"] .operator strong { font-size: 15px; }
+html[data-device="mobile"] .operator-role { margin-top: 1px; font-size: 10px; }
 html[data-device="mobile"] .operator-change {
   min-height: 30px;
   padding: 0 8px;
   border-radius: 5px;
   font-size: 11.5px;
 }
-html[data-device="mobile"] .mission {
+/* .mission-area 是动画包裹层（不能带 backdrop-filter），高度必须由它给出：
+   .mission 的高度是百分比，父容器塌成内容高度时百分比算不出值，地图图区会被压没。 */
+html[data-device="mobile"] .mission-area {
   height: min(68%, 252px);
+  align-self: end;
+}
+html[data-device="mobile"] .mission {
+  height: 100%;
   padding: 5px;
   border-radius: 8px;
+  gap: 6px;
 }
-html[data-device="mobile"] .map-label { top: 10px; left: 9px; }
-html[data-device="mobile"] .map-label strong { margin-top: 1px; font-size: 23px; }
+html[data-device="mobile"] .map { border-radius: 6px; }
+html[data-device="mobile"] .map-label { left: 9px; bottom: 8px; }
+html[data-device="mobile"] .map-label small { margin-bottom: 1px; font-size: 9.5px; letter-spacing: .14em; }
+html[data-device="mobile"] .map-label strong { font-size: 22px; }
+html[data-device="mobile"] .map-hint { display: none; }
 html[data-device="mobile"] .mission-info {
-  min-height: 32px;
+  min-height: 30px;
   gap: 6px;
   padding: 0 2px;
   font-size: 11.5px;
 }
-html[data-device="mobile"] .mission-info label { gap: 4px; min-height: 32px; }
-html[data-device="mobile"] input[type=checkbox] { width: 15px; height: 15px; }
+/* 标签不换行：手机端收紧内边距与字号 */
+html[data-device="mobile"] #mode,
+html[data-device="mobile"] #risk {
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+html[data-device="mobile"] .mission-tags { gap: 5px; min-width: 0; }
+html[data-device="mobile"] .squad-toggle { gap: 5px; min-height: 30px; font-size: 11.5px; white-space: nowrap; }
+html[data-device="mobile"] .squad-box { width: 28px; height: 17px; }
+html[data-device="mobile"] .squad-box::after { left: 2px; width: 11px; height: 11px; }
+html[data-device="mobile"] .squad-toggle input:checked + .squad-box::after { transform: translate(12px, -50%); }
 html[data-device="mobile"] .actions { gap: 5px; }
 html[data-device="mobile"] .actions button {
   min-height: 40px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 14px;
 }
 
@@ -587,6 +640,9 @@ html[data-device="mobile"] .market-art {
   border-right: 1px solid #8299ac66;
   border-right: 1px solid color-mix(in srgb, var(--quality-ink, #7896a8) 52%, transparent);
 }
+/* 手机端是横向卡片：名称回到右侧信息区，不浮在图标上 */
+html[data-device="mobile"] .market-art .market-item-name { display: none; }
+html[data-device="mobile"] .market-item-name--inline { display: block; }
 html[data-device="mobile"] .market-card-details {
   align-content: center;
   gap: 1px;
@@ -689,6 +745,100 @@ html[data-device="mobile"] .market-dialog .market-confirm {
 }
 
 /* ============================================================
+   战略板（手机端）
+   ------------------------------------------------------------
+   手机横屏只有 390 高：隐藏左侧战区列表（点位已足够），
+   详情压成底部横条，部署按钮放在详情右侧。
+   ============================================================ */
+html[data-device="mobile"] .shell[data-view="strategy"] .screen-head { display: none; }
+html[data-device="mobile"] .strategy-layout {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head head"
+    ".    ."
+    "detail confirm";
+  gap: 6px 8px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+html[data-device="mobile"] .strategy-head {
+  justify-content: center;
+  gap: 6px;
+}
+html[data-device="mobile"] .strategy-back svg { width: 20px; height: 20px; }
+html[data-device="mobile"] .strategy-head h2 {
+  padding-left: 0;
+  border-left: 0;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: .12em;
+  text-shadow: 0 1px 8px #00000099;
+}
+html[data-device="mobile"] .strategy-head h2::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 13px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px #0ff79888;
+  vertical-align: -2px;
+}
+/* 列表在手机上隐藏，点位与底部详情已足够 */
+html[data-device="mobile"] .strategy-side { display: none; }
+
+html[data-device="mobile"] .strategy-detail {
+  /* 左栏容下「地图名 + 两个标签」同行 */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 6px 10px 6px 13px;
+  border-radius: 8px;
+}
+html[data-device="mobile"] .strategy-detail::before { top: 8px; bottom: 8px; }
+html[data-device="mobile"] .strategy-detail-head { gap: 1px; }
+html[data-device="mobile"] .strategy-detail-title { gap: 5px; }
+html[data-device="mobile"] .strategy-detail-tags { gap: 4px; }
+html[data-device="mobile"] .strategy-tag { padding: 1px 6px 1px 5px; font-size: 9px; letter-spacing: .06em; }
+html[data-device="mobile"] .strategy-detail h3 { font-size: 19px; }
+html[data-device="mobile"] .strategy-detail-region { font-size: 10.5px; }
+html[data-device="mobile"] .strategy-detail p.strategy-detail-body {
+  padding-left: 12px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  /* 最多两行，超出省略 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+html[data-device="mobile"] .strategy-confirm {
+  align-self: end;
+  width: 150px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  letter-spacing: .06em;
+  box-shadow: 0 8px 22px #0ff7982e, inset 0 1px 0 #ffffff59;
+}
+
+/* 点位：手机上按视口比例缩小，图标与标签同步收敛 */
+html[data-device="mobile"] .strategy-pin { gap: 2px; }
+html[data-device="mobile"] .strategy-pin-label {
+  gap: 4px;
+  padding: 1px 7px 2px;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+html[data-device="mobile"] .strategy-pin-label::before { width: 4px; height: 4px; }
+html[data-device="mobile"] .strategy-pin-art { width: 62px; height: 62px; }
+html[data-device="mobile"] .strategy-pin-art::before,
+html[data-device="mobile"] .strategy-pin-art::after { width: 53px; height: 16px; }
+html[data-device="mobile"] .strategy-pin:hover { --pin-scale: 1; }
+html[data-device="mobile"] .strategy-pin[aria-checked="true"] .strategy-pin-art { transform: translateY(-2px) scale(1.14); }
+
+/* ============================================================
    通用弹窗 / 提示 / 其它页面
    ============================================================ */
 html[data-device="mobile"] #panel {
@@ -763,9 +913,10 @@ html[data-device="mobile"] .game-screen p { line-height: 1.65; }
 /* 矮屏（≤ 340 高）：压缩导航，保证一屏放下 */
 @media (max-height: 340px) {
   html[data-device="mobile"] .lobby-nav-link { min-height: 28px; font-size: 12px; }
-  html[data-device="mobile"] .profile { min-height: 32px; }
-  html[data-device="mobile"] .profile img { width: 22px; height: 22px; }
-  html[data-device="mobile"] .account button { min-height: 26px; }
+  html[data-device="mobile"] .profile { min-height: 28px; }
+  html[data-device="mobile"] .profile img { width: 20px; height: 20px; }
+  html[data-device="mobile"] .account button { min-height: 26px; height: 26px; min-width: 26px; width: 26px; }
+  html[data-device="mobile"] .balance { min-height: 26px; height: 26px; }
   html[data-device="mobile"] .settings-nav { padding: 3px; }
   html[data-device="mobile"] .settings-tab { height: 28px; }
   html[data-device="mobile"] .settings-main { padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); gap: 7px; }

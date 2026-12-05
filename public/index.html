@@ -35,6 +35,7 @@
 </script>
 <link rel="stylesheet" href="lobby.css">
 <link rel="stylesheet" href="operators.css">
+<link rel="stylesheet" href="strategy.css">
 <link rel="stylesheet" href="inventory.css">
 <link rel="stylesheet" href="market.css">
 <link rel="stylesheet" href="mobile.css">
@@ -50,6 +51,20 @@
 <div class="backdrop" aria-hidden="true"></div>
 <!-- 干员立绘背景：必须放在 .shell 之外，否则会被 shell 的 transform + overflow:clip 限制在 1600×900 内，窗口比例变化时两侧露出大厅背景 -->
 <div class="roster-scene" id="roster-scene" aria-hidden="true" hidden><img id="roster-background" alt=""></div>
+<!-- 战略板沙盘：与干员立绘同理放在 .shell 外（shell 有 transform + overflow:clip，fixed 会被限制在 1600×900 内）。
+     画布按 16:9 铺满窗口，点位用画布百分比定位，窗口比例变化时点位仍贴合地形 -->
+<div class="strategy-scene" id="strategy-scene" aria-hidden="true" hidden>
+  <div class="strategy-canvas">
+    <img class="strategy-terrain" src="media/strategy/terrain-board.jpg" alt="">
+    <div class="strategy-grid"></div>
+    <div class="strategy-vignette"></div>
+  </div>
+</div>
+<div class="strategy-overlay" id="strategy-overlay" hidden>
+  <div class="strategy-canvas">
+    <div class="strategy-pins" id="strategy-pins" role="radiogroup" aria-label="战区点位"></div>
+  </div>
+</div>
 <div class="shell">
 <header class="mast">
   <button class="profile" type="button" data-screen="profile" aria-label="查看用户资料">
@@ -64,29 +79,68 @@
     <a class="lobby-nav-link" href="/#division" data-screen="division">部门</a>
     <a class="lobby-nav-link" href="/#workbench" data-screen="workbench">改枪台</a>
   </nav>
-  <div class="account"><span class="balance"><img class="currency-icon" src="/icons/gold-icon.png" width="19" height="19" alt="哈皮币" draggable="false"><strong id="coins">12,400</strong></span><button data-screen="mail" aria-label="邮件">✉</button><button data-screen="settings" aria-label="设置">⚙</button></div>
+  <div class="account">
+    <span class="balance"><img class="currency-icon" src="/icons/gold-icon.png" width="19" height="19" alt="哈皮币" draggable="false"><strong id="coins">—</strong></span>
+    <button data-screen="mail" aria-label="邮件">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="m3.8 7 8.2 6 8.2-6"/></svg>
+    </button>
+    <button data-screen="settings" aria-label="设置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.76l.06.06a1.9 1.9 0 1 1-2.7 2.7l-.05-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.47V21a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1.04-1.46 1.6 1.6 0 0 0-1.76.32l-.06.06a1.9 1.9 0 1 1-2.7-2.7l.06-.06a1.6 1.6 0 0 0 .32-1.76 1.6 1.6 0 0 0-1.47-.98H3a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.46-1.04 1.6 1.6 0 0 0-.32-1.76l-.06-.06a1.9 1.9 0 1 1 2.7-2.7l.06.06a1.6 1.6 0 0 0 1.76.32h.07a1.6 1.6 0 0 0 .97-1.47V3a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 .97 1.47 1.6 1.6 0 0 0 1.77-.32l.05-.06a1.9 1.9 0 1 1 2.7 2.7l-.06.06a1.6 1.6 0 0 0-.32 1.76v.07a1.6 1.6 0 0 0 1.47.97H21a1.9 1.9 0 1 1 0 3.8h-.1a1.6 1.6 0 0 0-1.47.97Z"/></svg>
+    </button>
+  </div>
 </header>
 <header class="screen-head" id="screen-head">
   <button class="screen-back" id="screen-back" type="button" aria-label="返回游戏大厅">
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M14.6 4.8 7.2 12l7.4 7.2"/>
-      <path class="screen-back-tail" d="M8.4 12H20"/>
+      <path class="screen-back-tail" d="M19.6 12H9.2"/>
+      <path d="M13.4 5.9 7.9 11.2a1.1 1.1 0 0 0 0 1.6l5.5 5.3"/>
     </svg>
   </button>
   <h2 id="screen-heading">游戏大厅</h2>
 </header>
 <main class="lobby" id="lobby-screen">
   <section class="operator-area" aria-label="当前干员">
-    <div class="operator"><img id="operator-avatar" width="48" height="48" alt=""><div><small>当前干员</small><strong id="operator">—</strong></div><a class="operator-change" href="/operators" data-screen="operators">更换</a></div>
+    <div class="operator">
+      <div class="operator-avatar"><img id="operator-avatar" width="64" height="64" alt=""></div>
+      <div class="operator-copy">
+        <small>当前干员</small>
+        <strong id="operator">—</strong>
+        <span class="operator-role" id="operator-role"></span>
+      </div>
+      <a class="operator-change" href="/operators" data-screen="operators">更换</a>
+    </div>
   </section>
+  <div class="mission-area">
   <section class="mission" aria-labelledby="map-name">
     <button class="map" id="open-map" aria-label="切换地图">
       <img id="map-image" alt="">
-      <span class="map-label"><strong id="map-name">地图</strong></span>
+      <span class="map-label">
+        <small id="map-region"></small>
+        <strong id="map-name">地图</strong>
+      </span>
+      <span class="map-hint" aria-hidden="true">切换战区</span>
     </button>
-    <div class="mission-info"><span id="mode">勘察</span><span id="risk"></span><label><input id="squad" type="checkbox">补齐队友</label></div>
-    <div class="actions"><button data-view="loadout">配装</button><button class="primary" data-view="depart">出发</button></div>
+    <div class="mission-info">
+      <span class="mission-tags"><span id="mode">勘察</span><span id="risk"></span></span>
+      <label class="squad-toggle"><input id="squad" type="checkbox"><span class="squad-box" aria-hidden="true"></span>补齐队友</label>
+    </div>
+    <div class="actions"><button data-view="loadout">配装</button><button class="primary" data-view="depart"><span>出发</span></button></div>
   </section>
+  </div>
+</main>
+<main class="strategy-layout" id="strategy-screen" aria-labelledby="strategy-title" hidden>
+  <header class="strategy-head">
+    <button class="strategy-back" id="strategy-back" type="button" aria-label="返回游戏大厅">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 12H9.2"/><path d="M13.4 5.9 7.9 11.2a1.1 1.1 0 0 0 0 1.6l5.5 5.3"/></svg>
+    </button>
+    <h2 id="strategy-title">战略板</h2>
+  </header>
+  <aside class="strategy-side" aria-label="战区列表">
+    <p class="strategy-side-title">战区列表</p>
+    <div class="strategy-list" id="strategy-list" role="radiogroup" aria-label="选择战区"></div>
+  </aside>
+  <section class="strategy-detail" id="strategy-detail" aria-live="polite"></section>
+  <button class="primary strategy-confirm" id="strategy-confirm" type="button">部署</button>
 </main>
 <main class="roster-layout" id="operators-screen" hidden>
   <div class="roster-feature">
