@@ -9,8 +9,8 @@ const uiDefaults = {
   emptyCell: {background:'#242424ff', borderColor:'#2e2e30ff', borderWidth:1},
   rosterDockScale: 1.2,
   // 干员卡片宽高：占设计稿（1600×900）的百分比，不随干员数量变化
-  rosterCardWidth: 15,
-  rosterCardHeight: 15,
+  rosterCardWidth: 12,
+  rosterCardHeight: 12,
   rosterMobileCardWidth: 6,
   rosterMobileCardHeight: 6
 };

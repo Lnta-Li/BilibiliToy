@@ -26,7 +26,7 @@ export const qualities = [
 ];
 export const defaultQualityColors = Object.fromEntries(qualities.map(([id,,color])=>[id,color]));
 export const defaultContainerGap = 5;
-export const defaultItemGap = 6;
+export const defaultItemGap = 3;
 export const defaultMobileItemGap = 2;
 export const defaultItemHover = {brightness:1.2,borderWidth:2};
 export const marketOrderLimit = 20;
@@ -55,8 +55,10 @@ export const warehouseCategories = {
   collectibles:{label:'收集品仓库',allowed:['collectible','mandel']}
 };
 export const storedAreas = Object.keys(warehouseCategories);
+// 装备仓库默认 18 行，其余 12 行（与后台「仓库分区」设置一致）。
+const warehouseDefaultRows = {equipment:18};
 export const defaultWarehouses = Object.fromEntries(Object.entries(warehouseCategories).map(
-  ([area,{allowed}])=>[area,{allowed,grid:{columns:9,rows:12}}]));
+  ([area,{allowed}])=>[area,{allowed,grid:{columns:9,rows:warehouseDefaultRows[area] ?? 12}}]));
 export const warehouseUpgradeRows=3;
 export const warehouseMaxRows=120;
 export const warehouseUpgradeBlock='Z';
@@ -78,14 +80,19 @@ export function inventoryGrid(settings,upgrades) {
 export const pockets = {columns:5,rows:1,pattern:['ABCDE']};
 export const defaultSecureAutoValue = 15000;
 export const transferTypes=Object.keys(types).filter(type=>!isWarehouseItem(type));
-export const defaultSecureTypes=['ammunition','medicine','repair','supply','attachment','key','mandel','collectible'];
+export const defaultSecureTypes=['ammunition','medicine','repair','supply','key','mandel','collectible'];
 const quickAccessTypes=new Set(['ammunition','medicine','repair','supply']);
 const smallLootTypes=new Set(['attachment','key','mandel','collectible']);
+// 后台「快捷存取优先级」里被单独调过的类型。
+const priorityOverrides={
+  ammunition:['pockets','rig','backpack','secure'],
+  key:['backpack','rig','pockets','secure']
+};
 export const defaultTransferRules={
   secureAllowed:defaultSecureTypes,
-  priorities:Object.fromEntries(transferTypes.map(type=>[type,quickAccessTypes.has(type)
-    ? ['rig','pockets','backpack','secure']
-    : smallLootTypes.has(type) ? ['pockets','backpack','rig','secure'] : ['backpack','rig','pockets','secure']]))
+  priorities:Object.fromEntries(transferTypes.map(type=>[type,priorityOverrides[type]
+    ?? (quickAccessTypes.has(type) ? ['rig','pockets','backpack','secure']
+      : smallLootTypes.has(type) ? ['pockets','backpack','rig','secure'] : ['backpack','rig','pockets','secure'])]))
 };
 
 export function hasValidSecureValue(value) {
