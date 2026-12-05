@@ -192,12 +192,12 @@
 .dock-track::-webkit-scrollbar-thumb:hover { background: var(--roster-accent-soft); }
 
 
-/* 卡片槽位：宽度随缩放变化，把相邻卡片推开（Mac dock 行为） */
+/* 固定槽位为滚动和居中提供稳定的坐标。 */
 .roster-option {
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
-  width: calc(var(--dock-base) * var(--s, 1));
+  width: var(--dock-base);
   height: var(--dock-h);
   min-height: 0;
   padding: 0;
@@ -261,8 +261,7 @@
 .roster-option[aria-pressed="true"]::after {
   content: "";
   position: absolute;
-  /* 卡片以自身中心缩放，槽位宽度会随放大变宽；高亮条要对准卡片中心而不是槽位中心 */
-  left: calc(var(--dock-base) / 2);
+  left: 50%;
   bottom: -9px;
   width: 24px;
   height: 3px;
