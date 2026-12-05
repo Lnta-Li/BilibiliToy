@@ -25,7 +25,7 @@ const defaultTemplates = new Map([
 const dayMs=24*60*60*1000;
 const defaultGuestNotice = {
   title:'当前以游客身份游玩',
-  body:'你可以先体验前哨。游客无法访问个人中心，切换设备或清除本地数据后，进度可能无法找回。在当前游戏会话注册新账号时，游客进度会随账号一起保存。登录正式账号后可以使用交易行。'
+  body:'你可以先体验洲洲。游客无法访问个人中心，切换设备或清除本地数据后，进度可能无法找回。在当前游戏会话注册新账号时，游客进度会随账号一起保存。登录正式账号后可以使用交易行。'
 };
 const token = () => randomBytes(16).toString('hex');
 const failure = (status,error) => ({status,error});

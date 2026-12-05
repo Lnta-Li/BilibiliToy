@@ -22,7 +22,7 @@ for (const file of clientFiles) {
 }
 const gate = `<section id="toy-connect" class="toy-entry" aria-labelledby="toy-entry-title">
   <div class="toy-entry-panel">
-    <h1 id="toy-entry-title">前哨配装模拟器</h1>
+    <h1 id="toy-entry-title">洲洲模拟器</h1>
     <p role="status" aria-live="polite">正在检查云存档…</p>
     <div class="account-actions">
       <button type="button" class="primary" id="toy-login">使用哔哩哔哩账号</button>
