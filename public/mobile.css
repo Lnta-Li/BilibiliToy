@@ -293,7 +293,7 @@ html[data-device="mobile"] .roster-dock {
 }
 html[data-device="mobile"] .dock-track {
   margin-inline: 0;
-  padding-bottom: 24px;
+  padding-bottom: 10px;
 }
 html[data-device="mobile"] .roster-card {
   /* 抵消卡片 transform 对阴影的放大，给滚动区留出固定的光影空间。 */
@@ -302,6 +302,8 @@ html[data-device="mobile"] .roster-card {
   --dock-lift-blur: calc(14px / var(--s));
   --dock-glow-blur: calc(20px / var(--s));
   border-radius: 6px;
+  /* 选中卡片上浮量由 16px 收到 8px */
+  transform: translate(var(--x), calc(var(--k) * -8px)) scale(var(--s));
 }
 html[data-device="mobile"] .roster-option[aria-pressed="true"] .roster-card {
   --dock-shadow: 0 0 0 1px var(--roster-accent), 0 calc(6px / var(--s)) calc(14px / var(--s)) #0ff79840;

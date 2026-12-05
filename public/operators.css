@@ -176,8 +176,10 @@
   min-width: 0;
   /* 顶部留出放大上浮的空间，左右留出首尾卡片放大的溢出空间（视觉上仍与内容对齐） */
   --dock-bleed: 16px;
+  --dock-edge: 0px;
   margin-inline: calc(var(--dock-bleed) * -1);
-  padding: var(--dock-head) var(--dock-bleed) 16px;
+  /* --dock-edge：手机端首尾额外留白，让第一张/最后一张也能滑到视口中央 */
+  padding: var(--dock-head) calc(var(--dock-bleed) + var(--dock-edge)) 16px;
   /* 始终允许横向滚动：内容不足一屏时不会出现滚动条 */
   overflow-x: auto;
   overflow-y: hidden;
@@ -206,6 +208,7 @@
   background: transparent;
   --s: 1;
   --k: 0;
+  --x: 0px;
 }
 .roster-option:hover, .roster-option:focus-visible { background: transparent; }
 
@@ -220,7 +223,8 @@
   border-radius: 8px;
   background: #0c1419;
   transform-origin: 50% 100%;
-  transform: translateY(calc(var(--k) * -16px)) scale(var(--s));
+  /* --x：手机端非放大卡片向两侧让位，放大卡片两侧间距保持不变 */
+  transform: translate(var(--x), calc(var(--k) * -16px)) scale(var(--s));
   --dock-shadow: 0 4px 12px #00000080;
   --dock-lift-offset: 18px;
   --dock-lift-blur: 34px;
