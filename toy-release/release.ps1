@@ -20,8 +20,8 @@ try {
         [pscustomobject]@{
             Revision = $revision
             Clean = ($dirty.Count -eq 0)
-            ServerMode = 'Update website only'
-            ServerAndToyMode = 'Update website, update isolated Toy API, produce ZIP; submit through browser'
+            ServerMode = 'Update shared game backend and website'
+            ServerAndToyMode = 'Update shared game backend and website, produce Toy ZIP; submit through browser'
             Output = $out
         }
         return
@@ -81,13 +81,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Website bundle failed.' }
         & scp @sshOptions $bundle "${Server}:C:/Windows/Temp/btoy-$transferId.bundle"
         if ($LASTEXITCODE -ne 0) { throw 'Website bundle upload failed.' }
-        if ($Mode -eq 'ServerAndToy') {
-            $backend = Join-Path $out 'toy-backend.zip'
-            & git archive -o $backend $revision server.mjs appearance.mjs operators.mjs operator-images.mjs inventory.mjs inventory-actions.mjs market.mjs operators.json reference-items.json package.json public
-            if ($LASTEXITCODE -ne 0) { throw 'Toy backend archive failed.' }
-            & scp @sshOptions $backend "${Server}:C:/Windows/Temp/btoy-$transferId.zip"
-            if ($LASTEXITCODE -ne 0) { throw 'Toy backend upload failed.' }
-        }
     }
     $remoteScript = Join-Path $out "deploy-$transferId.ps1"
     New-Item -ItemType Directory -Force -Path $out | Out-Null

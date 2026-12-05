@@ -242,6 +242,9 @@ createServer(async (req, res) => {
       return json(res,status,result);
     }
     if (path==='/api/debug/test-save') {
+      if (!loopbackAddresses.has(req.socket.remoteAddress) || !adminHosts.has(req.headers.host?.toLowerCase())) {
+        return json(res,404,{error:'资源暂不可用'});
+      }
       if (!testSave) return json(res,503,{error:'测试存档未配置。'});
       if (req.method==='GET') {
         return json(res,200,{name:testSave.name??'local-test-save',items:Array.isArray(testSave.items)?testSave.items.length:0,balance:testSave.balance??0});

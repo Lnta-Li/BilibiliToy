@@ -6,12 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $siteRoot = 'C:/BilibiliToy/app'
-$toyRoot = 'C:/BilibiliToy/toy-test-be0b06e'
 $git = 'C:/git/cmd/git.exe'
 $bundle = "C:/Windows/Temp/btoy-$TransferId.bundle"
-$backend = "C:/Windows/Temp/btoy-$TransferId.zip"
 $siteTask = 'BilibiliToy'
-$toyTask = 'BilibiliToy-PlatformTest'
 
 function Get-HttpCode([string[]]$Arguments) {
     $code = & curl.exe --silent --output NUL --write-out '%{http_code}' --max-time 4 @Arguments
@@ -50,7 +47,6 @@ function Verify-Website {
 }
 
 function Verify-ToyApi {
-    Assert-Http 'Toy backend loopback' '200' @('http://127.0.0.1:18095/')
     $route = @('--resolve','df.lnta.online:443:127.0.0.1','-H','Origin: https://www.bilibilitoy.com','https://df.lnta.online/api/toy/lobby')
     Assert-Http 'Toy API HTTPS preflight' '204' (@('-X','OPTIONS','-H','Access-Control-Request-Method: GET') + $route)
     Assert-Http 'Toy API requires a save credential' '401' $route
@@ -82,37 +78,7 @@ try {
     # Restart even when HEAD matches, so retrying a failed restart is safe.
     Restart-GameTask $siteTask
     Verify-Website
+    Verify-ToyApi
     Write-Output "WEBSITE_REVISION=$Revision"
-    if ($Mode -eq 'Server') { return }
-
-    $launcher = Join-Path $toyRoot 'start.ps1'
-    $current = [IO.File]::ReadAllText($launcher)
-    foreach ($required in @('18095','toy-test.sqlite','https://www.bilibilitoy.com')) {
-        if (!$current.Contains($required)) { throw 'Toy launcher does not match the documented deployment.' }
-    }
-    $entry = [regex]"(?<=Join-Path \u0024PSScriptRoot ')[^']*server\.mjs(?=')"
-    if ($entry.Matches($current).Count -ne 1) { throw 'Cannot safely locate the Toy backend entry in its launcher.' }
-    $relative = "releases/$Revision/server.mjs"
-    $release = Join-Path $toyRoot "releases/$Revision"
-    $entryPath = Join-Path $toyRoot $relative
-    if (!(Test-Path -LiteralPath $entryPath)) {
-        if (Test-Path -LiteralPath $release) { throw 'Incomplete release directory exists. Inspect it before retrying.' }
-        Expand-Archive -LiteralPath $backend -DestinationPath $release
-        if (!(Test-Path -LiteralPath $entryPath)) { throw 'Toy backend archive is missing server.mjs.' }
-    }
-    if (!$current.Contains("'$relative'")) {
-        [IO.File]::WriteAllText((Join-Path $toyRoot "start.$TransferId.backup.ps1"),$current,[Text.UTF8Encoding]::new($true))
-        [IO.File]::WriteAllText($launcher,$entry.Replace($current,$relative),[Text.UTF8Encoding]::new($true))
-    }
-    try {
-        Restart-GameTask $toyTask
-        Verify-ToyApi
-    } catch {
-        $failure = $_
-        [IO.File]::WriteAllText($launcher,$current,[Text.UTF8Encoding]::new($true))
-        Restart-GameTask $toyTask
-        Verify-ToyApi
-        throw $failure
-    }
     Write-Output "TOY_BACKEND_REVISION=$Revision"
 } finally { $lock.Dispose() }
