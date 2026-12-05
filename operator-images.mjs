@@ -5,26 +5,28 @@ import { readUploadedImage } from './appearance.mjs';
 
 const directory = 'media/operators/';
 const uploads = directory + 'uploads/';
+// 允许的图片扩展名与对应 MIME。新增格式只改这一处，路径校验规则不用动。
 const formats = {jpg:'image/jpeg', png:'image/png', webp:'image/webp'};
-const legacyPrefix = 'https://game.gtimg.cn/images/dfm/cp/a20240906main/';
-const defaults = /^p4_(?:m|img)(?:[1-9]|1[0-8])\.(jpg|png)$/;
-const pattern = /^media\/operators\/(?:defaults\/p4_(?:m|img)(?:[1-9]|1[0-8])\.(?:jpg|png)|uploads\/[a-f0-9]{64}\.(?:jpg|png|webp))$/;
+// 各目录允许的文件主干（不含扩展名）。
+const stems = {
+  defaults: /^p4_(?:m|img)(?:[1-9]|1[0-8])$/,
+  uploads: /^[a-f0-9]{64}$/
+};
+// 只约束目录与「主干.扩展名」结构，扩展名是否可用交给 formats 判断。
+const pattern = /^media\/operators\/(defaults|uploads)\/([^/]+)\.([^./]+)$/;
 const publicFile = path => new URL('./public/' + path, import.meta.url);
 
 export function operatorAsset(path) {
-  if (!pattern.test(path)) return null;
-  return [path, formats[path.split('.').at(-1)]];
+  const match = typeof path === 'string' ? pattern.exec(path) : null;
+  if (!match) return null;
+  const [, folder, stem, extension] = match;
+  const type = Object.hasOwn(formats, extension) ? formats[extension] : null;
+  if (!type || !stems[folder].test(stem)) return null;
+  return [path, type];
 }
 
 export function localOperatorImage(path) {
   return typeof path === 'string' && operatorAsset(path) && statSync(publicFile(path), {throwIfNoEntry:false})?.isFile();
-}
-
-export function migrateOperatorImage(path) {
-  if (typeof path !== 'string' || !path.startsWith(legacyPrefix)) return path;
-  const name = path.slice(legacyPrefix.length);
-  const local = directory + 'defaults/' + name;
-  return defaults.test(name) && localOperatorImage(local) ? local : path;
 }
 
 export async function uploadOperatorImage(req) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { localOperatorImage, migrateOperatorImage } from './operator-images.mjs';
+import { localOperatorImage } from './operator-images.mjs';
 
 const seed = JSON.parse(readFileSync(new URL('./operators.json', import.meta.url), 'utf8'));
 export const roles = ['突击', '侦察', '工程', '支援'];
@@ -24,14 +24,6 @@ export function createOperators(db) {
   try {
     seed.forEach(({id, ...data}, position) => insert.run(id, position, JSON.stringify(data)));
     db.exec("UPDATE operators SET data = json_remove(data, '$.skills') WHERE json_type(data, '$.skills') IS NOT NULL");
-    for (const row of list.all()) {
-      const record = JSON.parse(row.data);
-      const avatar = migrateOperatorImage(record.avatar);
-      const background = migrateOperatorImage(record.background);
-      if (avatar !== record.avatar || background !== record.background) {
-        update.run(JSON.stringify({...record,avatar,background}),row.id);
-      }
-    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
