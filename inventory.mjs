@@ -119,6 +119,7 @@ const warehouseNames=new Intl.Collator('zh-CN',{numeric:true});
 function packWarehouse(entries,grid,area,turnFirst) {
   const occupied=new Uint16Array(grid.rows);
   const locations=new Map();
+  let nextCell=0;
   for (const {item,definition} of entries) {
     const current=!!item.at.rotated;
     const preferred=turnFirst ? !current : current;
@@ -128,22 +129,23 @@ function packWarehouse(entries,grid,area,turnFirst) {
       return {width,height,rotated,mask:(1<<width)-1};
     });
     let target;
-    search: for (let y=0;y<grid.rows;y++) {
-      for (let x=0;x<grid.columns;x++) {
-        for (const {width,height,rotated,mask} of footprints) {
-          if (x+width>grid.columns || y+height>grid.rows) continue;
-          if (grid.pattern) {
-            const group=grid.pattern[y][x];
-            if (group==='.' || grid.pattern.slice(y,y+height).some(
-              row=>row.slice(x,x+width)!==group.repeat(width))) continue;
-          }
-          const columns=mask<<x;
-          const rows=occupied.subarray(y,y+height);
-          if (rows.some(row=>row&columns)) continue;
-          for (let row=0;row<rows.length;row++) rows[row]|=columns;
-          target={area,x,y,rotated};
-          break search;
+    search: for (let cell=nextCell;cell<grid.rows*grid.columns;cell++) {
+      const y=Math.floor(cell/grid.columns);
+      const x=cell%grid.columns;
+      for (const {width,height,rotated,mask} of footprints) {
+        if (x+width>grid.columns || y+height>grid.rows) continue;
+        if (grid.pattern) {
+          const group=grid.pattern[y][x];
+          if (group==='.' || grid.pattern.slice(y,y+height).some(
+            row=>row.slice(x,x+width)!==group.repeat(width))) continue;
         }
+        const columns=mask<<x;
+        const rows=occupied.subarray(y,y+height);
+        if (rows.some(row=>row&columns)) continue;
+        for (let row=0;row<rows.length;row++) rows[row]|=columns;
+        target={area,x,y,rotated};
+        nextCell=cell+1;
+        break search;
       }
     }
     if (!target) return null;
@@ -157,7 +159,7 @@ function sortWarehouse(items,defs,area,getGrid) {
   const grid=getGrid(items,defs,area);
   const entries=items.filter(item=>item.at.area===area).map(item=>({item,definition:defs.get(item.item)}));
   entries.sort((a,b)=>warehouseTypeOrder.get(a.definition.type)-warehouseTypeOrder.get(b.definition.type)
-    || b.definition.width*b.definition.height-a.definition.width*a.definition.height
+    || b.definition.value-a.definition.value
     || warehouseNames.compare(a.definition.name,b.definition.name)
     || a.item.id.localeCompare(b.item.id));
   const locations=packWarehouse(entries,grid,area,false) ?? packWarehouse(entries,grid,area,true);
