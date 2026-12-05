@@ -3,19 +3,22 @@ import { closeMarket, currentBalance, openInventory, openMarket } from './invent
 import { currencyName, defaultSecureAutoValue, hasValidSecureValue } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
+import { openMailbox, startActivity } from './mail.js';
+import { showGuestNotice, signOut } from './account.js';
 
 const $ = id => document.getElementById(id);
 const panel = $('panel');
 const content = $('panel-content');
 const backdrop = document.querySelector('.backdrop');
 const shell = document.querySelector('.shell');
-const titles = { profile:'用户资料', maps:'战略板', storage:'仓库', operators:'特战干员', division:'部门', market:'交易行', workbench:'改枪台', mail:'邮件', settings:'玩家设置', loadout:'配装', depart:'出发准备' };
+const titles = { profile:'个人中心', maps:'战略板', storage:'仓库', operators:'特战干员', division:'部门', market:'交易行', workbench:'改枪台', mail:'邮件', settings:'玩家设置', loadout:'配装', depart:'出发准备' };
 const number = new Intl.NumberFormat('zh-CN');
 let model;
 let pending = false;
 let screen;
 let rosterSnapshot;
 let settingsTab = 'play';
+let toyProfile;
 let testSaveMeta;
 const screens = new Set(['profile','storage','division','market','workbench','mail','settings']);
 // 战略板点位坐标（画布百分比，以图标中心为锚点）。
@@ -136,6 +139,22 @@ function choices(items, selected, field, describe) {
   }
 }
 
+function renderAccount() {
+  const username=$('username');
+  const profile=username.closest('button');
+  username.textContent=toyProfile?.nickname || model.catalog.profile.name;
+  const avatar=profile.querySelector('img');
+  if (toyProfile?.avatar && avatar.src!==toyProfile.avatar) {
+    avatar.referrerPolicy='no-referrer';
+    avatar.addEventListener('error',()=>{
+      toyProfile={...toyProfile,avatar:''};
+      avatar.src='media/default-avatar.svg';
+    },{once:true});
+    avatar.src=toyProfile.avatar;
+  }
+  profile.setAttribute('aria-label',model.account?.kind==='registered' ? '打开个人中心' : '查看游客账号');
+}
+
 function render() {
   const {catalog, state} = model;
   const snapshot = JSON.stringify(catalog.operators);
@@ -152,7 +171,7 @@ function render() {
   $('operator').textContent = operator.name;
   $('operator-role').textContent = operator.role ?? '';
   $('operator-avatar').src = operator.avatar;
-  $('username').textContent = catalog.profile.name;
+  renderAccount();
   $('coins').textContent = number.format(currentBalance() ?? catalog.profile.coins);
   $('squad').checked = state.squad;
   $('map-image').src = map.image;
@@ -287,11 +306,10 @@ function renderScreenContent(next) {
   }
   switch(next) {
     case 'profile':
-      textRow(model.catalog.profile.name,target);
-      textRow(currencyName+' '+number.format(currentBalance() ?? model.catalog.profile.coins),target);
+      textRow('个人中心正在开发。',target);
       break;
     case 'mail':
-      textRow('暂无邮件。',target);
+      openMailbox(target);
       break;
     case 'settings':
       renderPlayerSettings(target);
@@ -399,6 +417,16 @@ function renderPlayerSettings(target) {
     if (save.isConnected) save.disabled = false;
   });
   play.append(form);
+  if (model.account?.channel==='website'&&model.account.kind==='registered') {
+    const logout=node('button','settings-button','退出登录');
+    logout.type='button';
+    logout.addEventListener('click',async()=>{
+      logout.disabled=true;
+      try {await signOut();}
+      catch (error) {notify(error.message,{error:true});logout.disabled=false;}
+    });
+    play.append(logout);
+  }
 
   /* Debug */
   const debug = node('section','settings-pane');
@@ -514,6 +542,7 @@ function showScreen(next) {
   if (next!=='market') closeMarket();
   $('other-screen').hidden = !screens.has(next) || next==='storage' || next==='market';
   $('other-screen').classList.toggle('player-settings-screen',next==='settings');
+  $('other-screen').classList.toggle('mail-screen',next==='mail');
   const nav = document.querySelector('.mast nav');
   nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
   nav.querySelector('[data-screen="'+next+'"]')?.setAttribute('aria-current','page');
@@ -536,6 +565,10 @@ function showScreen(next) {
 }
 
 function goTo(next) {
+  if (next==='profile' && model?.account?.kind!=='registered') {
+    showGuestNotice(model?.account);
+    return;
+  }
   if (screen === next) return;
   const path = next === 'operators' ? '/operators' : next === 'lobby' ? '/' : '/#'+next;
   history.pushState(null,'',path);
@@ -545,6 +578,7 @@ function goTo(next) {
 function syncScreen() {
   const section = location.hash.slice(1);
   if (location.pathname === '/operators') return showScreen('operators');
+  if (section==='profile' && model?.account?.kind!=='registered') return showScreen('lobby');
   if (section === 'strategy') return showScreen('strategy');
   return showScreen(screens.has(section) ? section : 'lobby');
 }
@@ -595,8 +629,16 @@ document.querySelectorAll('[data-view]').forEach(button => button.addEventListen
 document.querySelectorAll('[data-screen]').forEach(button => button.addEventListener('click',event => {
   if (button.matches('a') && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
   event.preventDefault();
+  if (button.dataset.screen==='profile'&&model?.account?.channel==='toy'&&model.account.kind==='registered') {
+    window.dispatchEvent(new Event('outpost:toy-profile-request'));
+  }
   goTo(button.dataset.screen);
 }));
+window.addEventListener('outpost:toy-profile',event=>{
+  if (model?.account?.channel!=='toy'||model.account.kind!=='registered') return;
+  toyProfile=event.detail;
+  renderAccount();
+});
 window.addEventListener('popstate',syncScreen);
 syncScreen();
 document.querySelectorAll('.confirm-operator').forEach(button => button.addEventListener('click', async () => {
@@ -628,11 +670,14 @@ $('squad').addEventListener('change', async event => {
 
 try {
   const response = await fetch('api/lobby');
-  if (!response.ok) throw new Error('大厅载入失败');
-  model = await response.json();
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? '大厅加载失败，请刷新。');
+  model = result;
+  syncScreen();
   render();
-} catch {
-  notify('大厅加载失败，请刷新');
+  startActivity();
+} catch (error) {
+  notify(error.message,{error:true});
 }
 
 

@@ -39,6 +39,8 @@
 <link rel="stylesheet" href="inventory.css">
 <link rel="stylesheet" href="market.css">
 <link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="mail.css">
+<link rel="stylesheet" href="account.css">
 <script src="/site-interactions.js" defer></script>
 <script type="module" src="lobby.js"></script>
 </head>
@@ -69,7 +71,7 @@
 <header class="mast">
   <button class="profile" type="button" data-screen="profile" aria-label="查看用户资料">
     <img src="media/default-avatar.svg" width="38" height="38" alt="">
-    <strong id="username">本地访客</strong>
+    <strong id="username">游客</strong>
   </button>
   <nav aria-label="大厅导航">
     <a class="lobby-nav-link" href="/" data-screen="lobby" aria-current="page">游戏大厅</a>
@@ -83,6 +85,7 @@
     <span class="balance"><img class="currency-icon" src="/icons/gold-icon.png" width="19" height="19" alt="哈皮币" draggable="false"><strong id="coins">—</strong></span>
     <button data-screen="mail" aria-label="邮件">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="m3.8 7 8.2 6 8.2-6"/></svg>
+      <span class="mail-count" aria-hidden="true" hidden></span>
     </button>
     <button data-screen="settings" aria-label="设置">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.76l.06.06a1.9 1.9 0 1 1-2.7 2.7l-.05-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.47V21a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1.04-1.46 1.6 1.6 0 0 0-1.76.32l-.06.06a1.9 1.9 0 1 1-2.7-2.7l.06-.06a1.6 1.6 0 0 0 .32-1.76 1.6 1.6 0 0 0-1.47-.98H3a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.46-1.04 1.6 1.6 0 0 0-.32-1.76l-.06-.06a1.9 1.9 0 1 1 2.7-2.7l.06.06a1.6 1.6 0 0 0 1.76.32h.07a1.6 1.6 0 0 0 .97-1.47V3a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 .97 1.47 1.6 1.6 0 0 0 1.77-.32l.05-.06a1.9 1.9 0 1 1 2.7 2.7l-.06.06a1.6 1.6 0 0 0-.32 1.76v.07a1.6 1.6 0 0 0 1.47.97H21a1.9 1.9 0 1 1 0 3.8h-.1a1.6 1.6 0 0 0-1.47.97Z"/></svg>
@@ -201,6 +204,34 @@
   <div id="market-confirm-content" class="market-confirm-content"></div>
 </dialog>
 </div>
+<dialog id="guest-account" class="account-dialog" aria-labelledby="guest-account-title" aria-describedby="guest-account-body">
+  <div class="guest-account-mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="3.4"/><path d="M5.4 20c.5-3.8 2.9-5.9 6.6-5.9s6.1 2.1 6.6 5.9"/></svg>
+  </div>
+  <h2 id="guest-account-title"></h2>
+  <p id="guest-account-body"></p>
+  <form method="dialog" class="account-actions">
+    <button id="guest-sign-in" class="primary" type="button">登录 / 注册</button>
+    <button autofocus>继续体验</button>
+  </form>
+</dialog>
+<dialog id="website-account" class="account-dialog" aria-labelledby="website-account-title">
+  <h2 id="website-account-title">官网账户</h2>
+  <form id="website-account-form">
+    <div class="account-modes" role="group" aria-label="账户操作">
+      <button type="button" data-auth-mode="login" aria-pressed="true">登录</button>
+      <button type="button" data-auth-mode="register" aria-pressed="false">注册</button>
+    </div>
+    <label>用户名<input name="username" required minlength="3" maxlength="24" autocomplete="username"></label>
+    <label>密码<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+    <p id="account-password-hint" hidden>注册密码至少 10 个字符。</p>
+    <p id="account-status" role="status"></p>
+    <div class="account-actions">
+      <button class="primary" type="submit">登录</button>
+      <button id="account-cancel" type="button">返回</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="panel" aria-labelledby="panel-title">
   <header><h2 id="panel-title"></h2><form method="dialog"><button aria-label="关闭">×</button></form></header>
   <div id="panel-content"></div>

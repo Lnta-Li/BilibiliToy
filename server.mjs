@@ -8,18 +8,23 @@ import { createAppearanceSettings } from './appearance.mjs';
 import { createOperators, roles } from './operators.mjs';
 import { operatorAsset, uploadOperatorImage, uploadMediaImage } from './operator-images.mjs';
 import { createInventory, itemAsset } from './inventory.mjs';
+import { createAccounts } from './accounts.mjs';
+import { createWebsiteAuth, sessionSeconds } from './website-auth.mjs';
 import { defaultSecureAutoValue, hasValidSecureValue } from './public/inventory-model.js';
 
 const resolvePublic = name => new URL('./public/' + name, import.meta.url);
 const catalog = JSON.parse(readFileSync(resolvePublic('catalog.json'), 'utf8'));
 const testSave = (()=>{try{return JSON.parse(readFileSync(new URL('./test-save.json', import.meta.url), 'utf8'));}catch{return null;}})();
 const db = new DatabaseSync(process.env.TOY_DB || fileURLToPath(new URL('./lobby.sqlite', import.meta.url)));
+db.exec('PRAGMA busy_timeout=2000');
 const appearance = createAppearanceSettings(db);
 const operators = createOperators(db);
 const inventory = createInventory(db,{startingCoins:catalog.profile.coins});
 db.exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
 const find = db.prepare('SELECT state FROM visitors WHERE id = ?');
 const save = db.prepare('INSERT INTO visitors VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
+const accounts = createAccounts(db,inventory);
+const websiteAuth = createWebsiteAuth(db,accounts);
 const defaults = { map: catalog.maps[0].id, operator: 'red-wolf', pack: catalog.packs[0].id, squad: false, motion: true, secureAutoValue:defaultSecureAutoValue };
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -35,6 +40,8 @@ const assets = new Map([
   ['/toast.js', ['toast.js', 'text/javascript; charset=utf-8']],
   ['/item-menu.js', ['item-menu.js', 'text/javascript; charset=utf-8']],
   ['/admin/items', ['admin-items.html', 'text/html; charset=utf-8']],
+  ['/admin/users', ['admin-users.html', 'text/html; charset=utf-8']],
+  ['/admin-users.js', ['admin-users.js', 'text/javascript; charset=utf-8']],
   ['/admin/inventory-spacing', ['inventory-spacing.html', 'text/html; charset=utf-8']],
   ['/admin-items.js', ['admin-items.js', 'text/javascript; charset=utf-8']],
   ['/container-designer.js', ['container-designer.js', 'text/javascript; charset=utf-8']],
@@ -48,6 +55,11 @@ const assets = new Map([
   ['/site-interactions.js', ['site-interactions.js', 'text/javascript; charset=utf-8']],
   ['/admin-toast.js', ['admin-toast.js', 'text/javascript; charset=utf-8']],
   ['/lobby.css', ['lobby.css', 'text/css; charset=utf-8']],
+  ['/mail.css', ['mail.css', 'text/css; charset=utf-8']],
+  ['/mail.js', ['mail.js', 'text/javascript; charset=utf-8']],
+  ['/account.js', ['account.js', 'text/javascript; charset=utf-8']],
+  ['/account.css', ['account.css', 'text/css; charset=utf-8']],
+  ['/reward-dialog.js', ['reward-dialog.js', 'text/javascript; charset=utf-8']],
   ['/strategy.css', ['strategy.css', 'text/css; charset=utf-8']],
   ['/media/strategy/terrain-board.jpg', ['media/strategy/terrain-board.jpg', 'image/jpeg']],
   ['/media/strategy/pins/inlet.png', ['media/strategy/pins/inlet.png', 'image/png']],
@@ -91,6 +103,8 @@ const toyRoutes = new Map([
   ['/api/toy/session', ['POST']],
   ['/api/toy/lobby', ['GET', 'PATCH']],
   ['/api/toy/inventory', ['GET', 'PATCH']],
+  ['/api/toy/mail', ['GET', 'PATCH']],
+  ['/api/toy/activity', ['POST']],
   ['/api/toy/market', ['GET']]
 ]);
 const json = (res, status, body) => {
@@ -120,14 +134,54 @@ function isSameOriginWrite(req) {
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
+function assertActive(id) {
+  if (accounts.blocked(id)) throw Object.assign(new Error('该账户已封禁，请联系管理员。'),{code:'PLAYER_BANNED'});
+}
+
+function gameCookie(req,name) {
+  return req.headers.cookie?.split(';').map(part=>part.trim()).find(part=>part.startsWith(name+'='))?.slice(name.length+1);
+}
+
+function sessionToken(req) {
+  const token=gameCookie(req,'outpost_session');
+  return /^[a-f0-9]{64}$/.test(token ?? '') ? token : undefined;
+}
+
+function webGuest(req) {
+  const token=gameCookie(req,'toy_guest');
+  if (!/^[a-f0-9-]{36}$/.test(token ?? '')) return;
+  const row=find.get(token);
+  if (row&&accounts.identity(token).kind==='guest') return {id:token,state:JSON.parse(row.state)};
+}
+
+function requestIp(req) {
+  const forwarded=loopbackAddresses.has(req.socket.remoteAddress) ? req.headers['x-forwarded-for']?.split(',').at(-1)?.trim() : '';
+  return forwarded || req.socket.remoteAddress || 'unknown';
+}
+
+function cookie(req,name,value,maxAge) {
+  const secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https';
+  return name+'='+value+'; HttpOnly; SameSite=Lax; Path=/'+(maxAge===undefined ? '' : '; Max-Age='+maxAge)+(secure ? '; Secure' : '');
+}
+
 function visitorFor(req,res) {
-  if (req.toyVisitor) return req.toyVisitor;
-  const token = req.headers.cookie?.match(/(?:^|; *)toy_guest=([a-f0-9-]{36})(?:;|$)/)?.[1];
-  const row = token && find.get(token);
-  if (row) return {id:token,state:JSON.parse(row.state)};
+  if (req.toyVisitor) {
+    assertActive(req.toyVisitor.id);
+    return req.toyVisitor;
+  }
+  const registered=websiteAuth.visitor(sessionToken(req));
+  if (registered) {
+    assertActive(registered);
+    return {id:registered,state:JSON.parse(find.get(registered).state)};
+  }
+  const guest=webGuest(req);
+  if (guest) {
+    assertActive(guest.id);
+    return guest;
+  }
   const id = randomUUID();
-  save.run(id,JSON.stringify(defaults));
-  res.setHeader('Set-Cookie','toy_guest='+id+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000');
+  accounts.register(id,()=>save.run(id,JSON.stringify(defaults)));
+  res.setHeader('Set-Cookie',cookie(req,'toy_guest',id));
   return {id,state:defaults};
 }
 
@@ -162,12 +216,17 @@ createServer(async (req, res) => {
         return res.writeHead(204).end();
       }
       if (!methods.includes(req.method)) return json(res,405,{error:'请求方法不受支持。'});
-      const proof = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
-      if (!proof) return json(res,401,{error:'请先读取 Toy 云存档。'});
-      const id = 'toy:' + createHash('sha256').update(proof).digest('hex');
+      const credentials = /^(Bearer|Guest) ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
+      if (!credentials) return json(res,401,{error:'请先读取 Toy 云存档或进入游客模式。'});
+      const guest=credentials[1]==='Guest';
+      const id = (guest ? 'toy:guest:' : 'toy:') + createHash('sha256').update(credentials[2]).digest('hex');
       const row = find.get(id);
+      assertActive(id);
       if (url.pathname === '/api/toy/session') {
-        if (!row) save.run(id,JSON.stringify(defaults));
+        if (!row) {
+          if (!websiteAuth.permitToy(requestIp(req),guest)) return json(res,429,{error:'当前会话创建次数过多，请稍后重试。'});
+          accounts.register(id,()=>save.run(id,JSON.stringify(defaults)),guest ? 'guest' : 'registered');
+        }
         return json(res,200,{ready:true});
       }
       if (!row) return json(res,401,{error:'Toy 存档会话尚未建立。'});
@@ -177,6 +236,61 @@ createServer(async (req, res) => {
     const {pathname:path}=url;
     const adminRoute = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/admin/');
     if (adminRoute && !isLocalAdmin(req)) return json(res, 403, {error:'后台仅可通过密码保护的网关访问。'});
+    const authRoute=/^\/api\/auth\/(register|login|logout)$/.exec(path);
+    if (authRoute) {
+      if (req.method!=='POST') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isSameOriginWrite(req)) return json(res,403,{error:'请从官网操作。'});
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const previous=sessionToken(req);
+      const action=authRoute[1];
+      if (action==='logout') {
+        websiteAuth.logout(previous);
+        res.setHeader('Set-Cookie',cookie(req,'outpost_session','',0));
+        return json(res,200,{ok:true});
+      }
+      if (action==='register'&&websiteAuth.visitor(previous)) return json(res,409,{error:'请退出当前账户后再注册。'});
+      const guest=action==='register' ? webGuest(req) : undefined;
+      if (guest) assertActive(guest.id);
+      const visitor=guest?.id ?? randomUUID();
+      const {status,token,error}=await websiteAuth.authenticate(action,body.value,{
+        visitor,previous,ip:requestIp(req),createVisitor:()=>save.run(visitor,JSON.stringify(defaults))
+      });
+      if (token) res.setHeader('Set-Cookie',[cookie(req,'outpost_session',token,sessionSeconds),cookie(req,'toy_guest','',0)]);
+      return json(res,status,error ? {error} : {ok:true});
+    }
+    if (path==='/api/admin/users/settings') {
+      if (req.method==='GET') return json(res,200,{guestNotice:accounts.guestNotice()});
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=accounts.saveGuestNotice(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/users' && req.method==='GET') {
+      const {status,...result}=accounts.list(url.searchParams.get('channel') ?? 'website',
+        Number(url.searchParams.get('page') ?? 1),(url.searchParams.get('search') ?? '').trim().toLowerCase());
+      return json(res,status,result);
+    }
+    const accountRoute=/^\/api\/admin\/users\/([a-f0-9]{32})(?:\/(ban|mail))?$/.exec(path);
+    if (accountRoute) {
+      const [,id,action]=accountRoute;
+      if (!action && req.method==='GET') {
+        const {status,...result}=accounts.detail(id,visitor=>{
+          const state={...defaults,...JSON.parse(find.get(visitor)?.state ?? '{}')};
+          return {...state,map:catalog.maps.find(map=>map.id===state.map)?.name ?? state.map,
+            operator:operators.list().find(operator=>operator.id===state.operator)?.name ?? state.operator};
+        });
+        return json(res,status,result);
+      }
+      if (!action || req.method!==(action==='ban' ? 'PATCH' : 'POST')) return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
+      const body=await readJson(req,32768);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=action==='ban' ? accounts.ban(id,body.value) : accounts.send(id,body.value);
+      return json(res,status,result);
+    }
     if (path==='/api/admin/item-images' && req.method==='POST') {
       if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台上传。'});
       const {status,...result}=await uploadMediaImage(req,'media/items/');
@@ -197,6 +311,7 @@ createServer(async (req, res) => {
       if (!id && req.method==='GET') return json(res,200,{items:inventory.definitions()});
       if (id && req.method==='DELETE') {
         if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台删除。'});
+        if (accounts.hasPendingItem(id)) return json(res,409,{error:'该物品仍有未领取的邮件附件，无法删除。'});
         const {status,...result}=inventory.remove(id);
         return json(res,status,result);
       }
@@ -212,6 +327,19 @@ createServer(async (req, res) => {
       if (req.method!=='GET') return json(res,405,{error:'请求方法不受支持。'});
       if (url.searchParams.has('mine')) return json(res,200,inventory.marketAccount(visitorFor(req,res).id));
       const {status,...result}=inventory.market(url.searchParams.get('item'));
+      return json(res,status,result);
+    }
+    if (path==='/api/activity' || path==='/api/mail') {
+      if (path==='/api/mail' && req.method==='GET') {
+        const {status,...result}=accounts.inbox(visitorFor(req,res).id,Number(url.searchParams.get('page') ?? 1));
+        return json(res,status,result);
+      }
+      if (req.method!==(path==='/api/activity' ? 'POST' : 'PATCH')) return json(res,405,{error:'请求方法不受支持。'});
+      if (!req.toyVisitor && !isSameOriginWrite(req)) return json(res,403,{error:'请从游戏内操作。'});
+      const body=await readJson(req,1024);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const visitor=visitorFor(req,res);
+      const {status,...result}=path==='/api/activity' ? accounts.activity(visitor.id) : accounts.mailAction(visitor.id,body.value);
       return json(res,status,result);
     }
     if (path==='/api/admin/market-settings') {
@@ -265,6 +393,9 @@ createServer(async (req, res) => {
       if (body.error) return json(res,body.status,{error:body.error});
       const visitor=visitorFor(req,res);
       const savedValue=visitor.state.secureAutoValue;
+      if (['marketBuy','marketSell','marketCancel'].includes(body.value?.kind)&&accounts.identity(visitor.id).kind==='guest') {
+        return json(res,403,{error:'请登录正式账户后参与交易。'});
+      }
       const {status,...result}=inventory.act(visitor.id,body.value,{secureAutoValue:hasValidSecureValue(savedValue)?savedValue:defaultSecureAutoValue});
       return json(res,status,result);
     }
@@ -342,7 +473,10 @@ createServer(async (req, res) => {
       const state = {...defaults,...visitor.state,...update};
       if (!roster.some(item => item.id === state.operator)) state.operator = defaults.operator;
       if (update) save.run(visitor.id,JSON.stringify(state));
-      return json(res, 200, {catalog:{...catalog, profile:{...catalog.profile,coins:inventory.balance(visitor.id)}, operators:roster}, state, appearance: appearance.read(), background: existsSync(resolvePublic('media/background.mp4')) ? 'media/background.mp4' : player});
+      const account=accounts.identity(visitor.id);
+      return json(res, 200, {catalog:{...catalog, profile:{...catalog.profile,name:account.name,coins:inventory.balance(visitor.id)}, operators:roster},
+        account:{...account,guestNotice:accounts.guestNotice()}, state, appearance: appearance.read(),
+        background: existsSync(resolvePublic('media/background.mp4')) ? 'media/background.mp4' : player});
     }
     if (!['GET','HEAD'].includes(req.method)) return json(res, 405, {error:'请求方法不受支持'});
     const asset = assets.get(path) ?? operatorAsset(path.slice(1)) ?? itemAsset(path.slice(1));
@@ -378,7 +512,8 @@ createServer(async (req, res) => {
       stream.pipe(res);
     } else res.end();
   } catch (error) {
-    if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 500, {error:'资源暂不可用'});
+    if (!res.headersSent && error.code==='PLAYER_BANNED') json(res,403,{code:error.code,error:error.message});
+    else if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 500, {error:'资源暂不可用'});
     else res.destroy();
   }
 }).listen(port, host, () => console.log('Lobby ready at http://' + host + ':' + port));

@@ -249,11 +249,11 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
     }
     refreshInstruments();
   });
-  function entry(visitor) {
+  function entry(visitor, initialize=true) {
     const row=player.get(visitor);
     if (row) return {balance:startingCoins,trades:[],...JSON.parse(row.data)};
     const state={revision:0,items:[],balance:startingCoins,trades:[]};
-    store.run(visitor,JSON.stringify(state));
+    if (initialize) store.run(visitor,JSON.stringify(state));
     return state;
   }
   function payload(state,visitor) {
@@ -379,6 +379,40 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       return {status:200,...rules};
     },
     balance(visitor) {return JSON.parse(player.get(visitor)?.data ?? '{}').balance ?? startingCoins;},
+    accountAssets(visitor, defs) {
+      const state=entry(visitor,false);
+      const counts=new Map();
+      for (const unit of state.items) counts.set(unit.item,(counts.get(unit.item) ?? 0)+1);
+      const items=[...counts].map(([id,quantity])=>{
+        const definition=defs.get(id);
+        return {id,name:definition?.name ?? id,quantity,value:definition?.value ?? 0};
+      });
+      const listings=book.listings(visitor).map(row=>({
+        ...row,name:defs.get(row.item)?.name ?? row.item,value:defs.get(row.item)?.value ?? 0
+      }));
+      const warehouseValue=items.reduce((total,item)=>total+item.value*item.quantity,0);
+      const listingValue=listings.reduce((total,item)=>total+item.value*item.quantity,0);
+      return {balance:state.balance,warehouseValue,listingValue,totalAssets:state.balance+warehouseValue+listingValue,
+        itemCount:state.items.length,items,listings,trades:state.trades};
+    },
+    // The caller updates the owning mail record in the same SQLite transaction.
+    grantMailAttachment(visitor, coins, items) {
+      const state=entry(visitor,false);
+      const balance=state.balance+coins;
+      if (!Number.isSafeInteger(balance)) return {error:'领取后余额会超出上限。'};
+      if (items.length) {
+        const defs=index();
+        if (items.some(item=>!defs.has(item.id))) return {error:'附件中的物品已下架，请联系管理员。'};
+        const units=items.flatMap(item=>Array.from({length:item.quantity},()=>({id:randomUUID(),item:item.id})));
+        try {
+          state.items=putAway(state,defs,units);
+        } catch (error) {
+          return {error:error.message+' 请腾出空间后再领取。'};
+        }
+      }
+      store.run(visitor,JSON.stringify({...state,balance,revision:state.revision+1}));
+      return {balance};
+    },
     market(itemId) {
       if (itemId!==null) {
         const item=instruments.get(itemId);

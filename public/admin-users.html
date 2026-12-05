@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#071310">
+  <title>游戏后台 · 用户管理</title>
+  <link rel="stylesheet" href="/lobby.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin-users.js"></script>
+</head>
+<body class="admin">
+<header class="admin-header">
+  <div class="admin-brand"><strong>游戏后台</strong></div>
+  <a href="/" target="_blank" rel="noopener">查看大厅</a>
+</header>
+<div class="admin-layout">
+  <aside class="admin-sidebar">
+    <nav aria-label="设置分类">
+      <a href="/admin">界面</a>
+      <a href="/admin/operators">干员</a>
+      <a href="/admin/items">物品</a>
+      <a href="/admin/users" aria-current="page">用户管理</a>
+    </nav>
+  </aside>
+  <main class="admin-main">
+    <div class="page-head">
+      <h1>用户管理</h1>
+      <p>按注册渠道查看玩家、管理账户状态与发送游戏邮件。</p>
+      <button type="button" id="guest-settings">游客说明设置</button>
+    </div>
+    <section class="card" aria-label="用户列表">
+      <div class="card-head">
+        <div class="user-channels" role="group" aria-label="注册渠道">
+          <button type="button" data-channel="website" aria-pressed="true">官网渠道</button>
+          <button type="button" data-channel="toy" aria-pressed="false">Toy 平台渠道</button>
+        </div>
+        <form id="user-search" class="user-search">
+          <label class="field"><span>搜索玩家</span><input name="search" maxlength="32" placeholder="用户名或编号前缀"></label>
+          <button type="submit">搜索</button>
+        </form>
+      </div>
+      <div class="card-body">
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">玩家</th><th scope="col">总资产估值</th><th scope="col">哈皮币余额</th><th scope="col">活跃时长</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+            <tbody id="users-table"></tbody>
+          </table>
+        </div>
+        <p class="hint user-asset-hint">总资产按余额与道具估值计算，含交易行挂单中的道具。活跃时长按页面在线记录统计。</p>
+      </div>
+      <div class="card-foot user-pages">
+        <button type="button" id="users-prev" disabled>上一页</button>
+        <button type="button" id="users-next" disabled>下一页</button>
+        <p id="users-status" class="status" role="status"></p>
+      </div>
+    </section>
+
+    <dialog class="user-dialog" id="guest-settings-dialog" aria-labelledby="guest-settings-title">
+      <form id="guest-settings-form">
+        <div class="card-head"><h2 id="guest-settings-title">游客说明设置</h2></div>
+        <div class="card-body">
+          <label class="field"><span>标题</span><input name="title" maxlength="40" required></label>
+          <label class="field"><span>说明</span><textarea name="body" maxlength="500" rows="5" required></textarea></label>
+          <p class="status" id="guest-settings-status" role="status"></p>
+        </div>
+        <div class="card-foot">
+          <button class="primary" type="submit" disabled>保存说明</button>
+          <button type="button" data-close="guest-settings-dialog">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="user-dialog" id="user-detail" aria-labelledby="detail-title">
+      <form method="dialog" class="card-head"><h2 id="detail-title">用户详情</h2><button aria-label="关闭详情">关闭</button></form>
+      <div class="card-body" id="user-details"></div>
+      <div class="card-foot">
+        <button type="button" id="detail-mail" class="primary">发送邮件</button>
+        <button type="button" id="detail-ban">封禁</button>
+      </div>
+    </dialog>
+
+    <dialog class="user-dialog" id="user-ban" aria-labelledby="ban-title">
+      <form id="ban-form">
+        <div class="card-head"><h2 id="ban-title">封禁用户</h2></div>
+        <div class="card-body">
+          <p id="ban-player"></p>
+          <label class="field" id="reason-field"><span>封禁原因（选填）</span><input name="reason" maxlength="160"></label>
+          <p class="status" id="ban-status" role="status"></p>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="danger" id="ban-submit">确认封禁</button>
+          <button type="button" data-close="user-ban">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="user-dialog" id="user-compose" aria-labelledby="compose-title">
+      <form id="compose-form">
+        <div class="card-head"><div><h2 id="compose-title">发送邮件</h2><p id="mail-recipient"></p></div></div>
+        <div class="card-body">
+          <label class="field"><span>主题</span><input name="subject" required maxlength="100"></label>
+          <label class="field"><span>正文</span><textarea name="body" required maxlength="4000" rows="5"></textarea></label>
+          <div class="fieldset">
+            <h3>附件</h3>
+            <label class="field"><span>哈皮币</span><input type="number" name="coins" min="0" max="9007199254740991" step="1" placeholder="不附加哈皮币"></label>
+            <div id="compose-items"></div>
+            <datalist id="mail-item-options"></datalist>
+            <button type="button" id="add-mail-item">添加道具</button>
+            <p class="hint">每封邮件可附加最多 100 件道具。</p>
+          </div>
+          <p class="status" id="compose-status" role="status"></p>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary">发送邮件</button>
+          <button type="button" data-close="user-compose">取消</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</div>
+</body>
+</html>

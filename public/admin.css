@@ -348,6 +348,35 @@ details.card>summary:focus-visible{outline:2px solid var(--a-accent);outline-off
 .table th:last-child,.table td:last-child{text-align:center}
 .table input[type=checkbox]{vertical-align:middle}
 
+.user-channels,.user-search,.user-row-actions{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.admin-main .user-channels [aria-pressed="true"]{color:var(--a-accent);background:var(--a-accent-soft);border-color:var(--a-accent)}
+.user-search .field{min-width:0}
+.user-row-actions{justify-content:center;min-width:150px}
+.admin-main .user-row-actions button{min-height:30px;padding:3px 8px;white-space:nowrap}
+.user-id{font-family:ui-monospace,monospace;white-space:nowrap}
+.table .user-id{color:var(--a-ink-3);font-weight:400}
+.admin-main #guest-settings{margin-top:10px}
+.user-state{white-space:nowrap;color:var(--a-accent)}
+.user-state--banned{color:var(--a-danger)}
+.admin-main p.user-asset-hint{margin-top:10px}
+.user-dialog{
+  box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);
+  padding:0;background:var(--a-surface);color:var(--a-ink);border:1px solid var(--a-line-2);
+  border-radius:var(--a-r-lg);box-shadow:0 20px 60px #0008
+}
+.user-dialog::backdrop{background:#020906bb;backdrop-filter:blur(3px)}
+.user-dialog .card-body{display:grid;gap:14px}
+.user-dialog .fieldset{margin:0}
+.user-details-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));
+  gap:10px;margin:0
+}
+.user-details-grid div{background:var(--a-inset);padding:8px 10px;border-radius:var(--a-r)}
+.user-details-grid dt{color:var(--a-ink-3)}
+.user-details-grid dd{margin:3px 0 0;overflow-wrap:anywhere}
+.user-detail-items{display:grid;gap:4px;max-height:180px;overflow:auto;margin:8px 0 0;padding:0 0 0 18px;color:var(--a-ink-2)}
+.user-attachment-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(56px,90px) auto;gap:8px;align-items:end;margin:8px 0}
+
 /* ---------- 9. 颜色选择器 ---------- */
 #item-color-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .color-field-row{display:grid;gap:6px;min-width:0}
