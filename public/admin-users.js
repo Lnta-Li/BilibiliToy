@@ -6,16 +6,23 @@ const channelButtons=[...document.querySelectorAll('[data-channel]')];
 const status=$('users-status');
 const compose=$('compose-form');
 const banForm=$('ban-form');
+const deleteForm=$('delete-form');
 const guestForm=$('guest-settings-form');
+const templateTitles={'starter-gear':'游客首登邮件',welcome:'成功注册邮件'};
 let channel='website';
 let page=1;
 let search='';
 let generation=0;
 let active;
-let recipient;
-let banTarget;
+let targets=[];
+let templateKey;
+let banTargets=[];
+let deleteTargets=[];
 let requestId;
 let catalog;
+let catalogLabels;
+const selection=new Map();
+let pageUsers=new Map();
 
 function element(tag,text,className) {
   const node=document.createElement(tag);
@@ -47,26 +54,52 @@ function duration(seconds) {
 async function api(path,method='GET',body) {
   const response=await fetch('/api/admin/'+path,{method,headers:body ? {'Content-Type':'application/json'} : {},body:body ? JSON.stringify(body) : undefined});
   const result=await response.json().catch(()=>null);
-  if (!response.ok) throw new Error(result?.error ?? '操作失败，请重试。');
+  if (!response.ok) throw new Error(result?.error || '操作失败，请重试。');
   return result;
+}
+
+function displayName(user) {return user.name || (user.kind==='guest' ? '游客' : 'B 站玩家');}
+
+function syncSelection() {
+  const boxes=[...$('users-table').querySelectorAll('input[data-user]')];
+  const picked=boxes.filter(box=>box.checked).length;
+  const all=$('select-all');
+  all.checked=boxes.length>0&&picked===boxes.length;
+  all.indeterminate=picked>0&&picked<boxes.length;
+  $('batch-actions').hidden=!selection.size;
+  $('batch-count').textContent='已选 '+selection.size+' 位玩家';
 }
 
 function rowFor(user) {
   const row=element('tr');
+  const pick=element('td',undefined,'user-select');
+  const box=element('input');
+  box.type='checkbox';
+  box.dataset.user=user.id;
+  box.checked=selection.has(user.id);
+  box.setAttribute('aria-label','选择 '+displayName(user));
+  box.addEventListener('change',()=>{
+    if (box.checked) selection.set(user.id,user);
+    else selection.delete(user.id);
+    syncSelection();
+  });
+  pick.append(box);
   const id=element('th');
-  id.append(element('div',user.name || (user.kind==='guest' ? '游客' : 'B 站玩家')),
-    element('small',user.id.slice(0,12),'user-id'));
+  id.append(element('div',displayName(user)),element('small',user.id.slice(0,12),'user-id'));
   id.title=user.id;
   id.scope='row';
-  row.append(id,element('td',number.format(user.totalAssets)),element('td',number.format(user.balance)),
+  row.append(pick,id,element('td',number.format(user.totalAssets)),element('td',number.format(user.balance)),
+    element('td',timestamp(user.kind==='guest' ? user.firstSeen : user.registeredAt)),
     element('td',duration(user.playSeconds)));
   const state=element('td');
   state.append(element('span',user.bannedAt ? '已封禁' : '正常',user.bannedAt ? 'user-state user-state--banned' : 'user-state'));
   const cell=element('td');
   const actions=element('div',undefined,'user-row-actions');
   actions.append(button('详情',()=>void showDetail(user.id)),
-    button('发邮件',()=>void openCompose(user)),
-    button(user.bannedAt ? '解封' : '封禁',()=>openBan(user)));
+    button('发邮件',()=>void openCompose([user])),
+    button(user.bannedAt ? '解封' : '封禁',()=>openBan([user])),
+    button('删除',()=>openDelete([user])));
+  actions.lastElementChild.className='danger';
   cell.append(actions);
   row.append(state,cell);
   return row;
@@ -76,15 +109,19 @@ async function load(wanted=page) {
   const version=++generation;
   $('users-prev').disabled=$('users-next').disabled=true;
   setStatus(status,'正在读取用户列表…');
+  selection.clear();
+  pageUsers=new Map();
+  syncSelection();
   try {
     const result=await api('users?'+new URLSearchParams({channel,page:wanted,search}));
     if (version!==generation) return;
     page=wanted;
+    for (const user of result.users) pageUsers.set(user.id,user);
     const rows=result.users.map(rowFor);
     if (!rows.length) {
       const row=element('tr');
       const empty=element('td','暂无符合条件的玩家。');
-      empty.colSpan=6;
+      empty.colSpan=8;
       row.append(empty);
       rows.push(row);
     }
@@ -95,6 +132,7 @@ async function load(wanted=page) {
   } catch (error) {
     if (version===generation) setStatus(status,error.message,true);
   }
+  syncSelection();
 }
 
 function detailsList(entries) {
@@ -117,24 +155,30 @@ function detailItems(title,items) {
   return section;
 }
 
+function banState(user) {
+  if (!user.ban) return '正常';
+  return user.ban.permanent ? '已封禁 · 永久' : '已封禁 · '+timestamp(user.ban.until)+' 解封';
+}
+
 async function showDetail(id) {
   active=id;
   const dialog=$('user-detail');
   const details=$('user-details');
   const mail=$('detail-mail');
   const ban=$('detail-ban');
-  mail.disabled=ban.disabled=true;
+  const deletion=$('detail-delete');
+  mail.disabled=ban.disabled=deletion.disabled=true;
   details.replaceChildren(element('p','正在读取用户资料…'));
   if (!dialog.open) dialog.showModal();
   try {
     const {user,assets,lobby,mail:inbox}=await api('users/'+id);
     if (id!==active||!dialog.open) return;
     details.replaceChildren(detailsList([
-      ['玩家编号',user.id],['账户名',user.name || (user.kind==='guest' ? '游客' : 'B 站玩家')],
+      ['玩家编号',user.id],['账户名',displayName(user)],
       ['账户来源',channels[user.channel]],['账户类型',user.kind==='guest' ? '游客' : '正式账户'],
-      ['注册时间',timestamp(user.registeredAt)],
+      [user.kind==='guest' ? '首次登录时间' : '注册时间',timestamp(user.kind==='guest' ? user.firstSeen : user.registeredAt)],
       ['最后活跃',timestamp(user.lastSeen,'暂无记录')],['活跃时长',duration(user.playSeconds)],
-      ['账户状态',user.bannedAt ? '已封禁 · '+timestamp(user.bannedAt) : '正常'],
+      ['账户状态',banState(user)],
       ['封禁原因',user.banReason||'—'],['总资产估值',number.format(user.totalAssets)+' 哈皮币'],
       ['哈皮币余额',number.format(assets.balance)],['库存估值',number.format(assets.warehouseValue)],
       ['在售道具估值',number.format(assets.listingValue)],['邮件',inbox.total+' 封 · '+inbox.unread+' 封未读'],
@@ -146,31 +190,47 @@ async function showDetail(id) {
       timestamp(item.time)+' · '+(item.kind==='buy' ? '购入' : '售出')+' '+item.name+' × '+item.quantity+' · '+number.format(item.total)+' 哈皮币')));
     ban.textContent=user.bannedAt ? '解封' : '封禁';
     ban.classList.toggle('danger',!user.bannedAt);
-    mail.onclick=()=>void openCompose(user);
-    ban.onclick=()=>openBan(user);
-    mail.disabled=ban.disabled=false;
+    mail.onclick=()=>void openCompose([user]);
+    ban.onclick=()=>openBan([user]);
+    deletion.onclick=()=>openDelete([user]);
+    mail.disabled=ban.disabled=deletion.disabled=false;
   } catch (error) {
     if (id===active) details.replaceChildren(element('p',error.message));
   }
 }
 
-function openBan(user) {
-  banTarget=user;
+function describeTargets(list) {
+  if (list.length===1) return displayName(list[0])+' · '+channels[list[0].channel];
+  const banned=list.filter(user=>user.bannedAt).length;
+  return '已选 '+list.length+' 位玩家'+(banned ? '（其中 '+banned+' 位已封禁）' : '');
+}
+
+function openBan(list) {
+  banTargets=list;
   banForm.reset();
-  const banning=!user.bannedAt;
-  $('ban-title').textContent=banning ? '封禁用户' : '解封用户';
-  $('ban-player').textContent=channels[user.channel]+'玩家 '+user.id.slice(0,12);
+  const banning=list.some(user=>!user.bannedAt);
+  $('ban-title').textContent=(list.length>1 ? '批量' : '')+(banning ? '封禁用户' : '解封用户');
+  $('ban-player').textContent=describeTargets(list);
   $('ban-submit').textContent=banning ? '确认封禁' : '确认解封';
   $('ban-submit').classList.toggle('danger',banning);
   $('reason-field').hidden=!banning;
+  $('ban-days-field').hidden=!banning;
   setStatus($('ban-status'),'');
   $('user-ban').showModal();
+}
+
+function openDelete(list) {
+  deleteTargets=list;
+  $('delete-player').textContent=describeTargets(list);
+  setStatus($('delete-status'),'');
+  $('user-delete').showModal();
 }
 
 async function loadCatalog() {
   if (catalog) return catalog;
   const result=await api('items');
   catalog=new Map(result.items.map(item=>[item.name+' · '+item.id,item.id]));
+  catalogLabels=new Map([...catalog].map(([label,id])=>[id,label]));
   $('mail-item-options').replaceChildren(...[...catalog.keys()].map(label=>{
     const option=element('option');
     option.value=label;
@@ -185,7 +245,7 @@ function itemField(text,input) {
   return label;
 }
 
-function addAttachment() {
+function addAttachment(initial) {
   const container=$('compose-items');
   if (container.childElementCount>=30) return;
   const row=element('div',undefined,'user-attachment-row');
@@ -201,6 +261,10 @@ function addAttachment() {
   quantity.max='100';
   quantity.value='1';
   quantity.required=true;
+  if (initial) {
+    item.value=catalogLabels.get(initial.id) ?? initial.id;
+    quantity.value=initial.quantity;
+  }
   const remove=button('移除',()=>{
     row.remove();
     $('add-mail-item').disabled=false;
@@ -208,23 +272,44 @@ function addAttachment() {
   row.append(itemField('道具',item),itemField('数量',quantity),remove);
   container.append(row);
   $('add-mail-item').disabled=container.childElementCount>=30;
-  item.focus();
+  if (!initial) item.focus();
 }
 
-async function openCompose(user) {
-  recipient=user;
+async function openCompose(list,key) {
+  targets=list ?? [];
+  templateKey=key;
   requestId=crypto.randomUUID();
   compose.reset();
+  const batch=targets.length>1;
+  const submit=compose.querySelector('[type="submit"]');
+  submit.disabled=Boolean(key);
+  submit.textContent=key ? '保存邮件设置' : targets.length ? '发送邮件' : '确认群发';
+  compose.elements.sender.disabled=Boolean(key);
+  if (key) compose.elements.sender.value='system';
   $('compose-items').replaceChildren();
-  $('mail-recipient').textContent='收件人 · '+channels[user.channel]+'玩家 '+user.id.slice(0,12);
+  $('compose-title').textContent=key ? templateTitles[key] : batch ? '批量发送邮件' : targets.length ? '发送邮件' : '群发邮件';
+  $('mail-recipient').textContent=key
+    ? (key==='starter-gear' ? '玩家首次建立存档时自动收到这封邮件。' : '玩家首次成功注册正式账户时自动收到这封邮件。')
+    : batch ? '收件人 · 已选 '+targets.length+' 位玩家'
+    : targets.length ? '收件人 · '+targets[0].name+' · '+targets[0].id.slice(0,12)
+    : '收件人 · 当前全部玩家（含游客）';
   setStatus($('compose-status'),'');
   $('add-mail-item').disabled=true;
   $('user-compose').showModal();
   try {
-    await loadCatalog();
+    const [,data]=await Promise.all([loadCatalog(),key ? api('users/mail-templates/'+key) : null]);
+    if (data) {
+      const {template}=data;
+      compose.elements.subject.value=template.subject;
+      compose.elements.body.value=template.body;
+      compose.elements.coins.value=template.coins;
+      for (const item of template.items) addAttachment(item);
+      submit.disabled=false;
+    }
     $('add-mail-item').disabled=false;
   } catch {
-    setStatus($('compose-status'),'道具目录暂不可用，仍可发送正文和哈皮币。',true);
+    setStatus($('compose-status'),key ? '邮件设置暂时无法读取，请关闭后重试。'
+      : '道具目录暂不可用，仍可发送正文和哈皮币。',true);
   }
 }
 
@@ -266,6 +351,7 @@ guestForm.addEventListener('submit',async event=>{
 
 for (const control of channelButtons) control.addEventListener('click',()=>{
   channel=control.dataset.channel;
+  $('account-time-heading').textContent=channel==='guests' ? '首次登录时间' : '注册时间';
   for (const item of channelButtons) item.setAttribute('aria-pressed',String(item===control));
   $('users-table').replaceChildren();
   void load(1);
@@ -277,22 +363,67 @@ $('user-search').addEventListener('submit',event=>{
 });
 $('users-prev').addEventListener('click',()=>void load(page-1));
 $('users-next').addEventListener('click',()=>void load(page+1));
-$('add-mail-item').addEventListener('click',addAttachment);
+$('add-mail-item').addEventListener('click',()=>addAttachment());
+$('broadcast-mail').addEventListener('click',()=>void openCompose(null));
+for (const control of document.querySelectorAll('[data-mail-template]')) {
+  control.addEventListener('click',()=>void openCompose(null,control.dataset.mailTemplate));
+}
 for (const control of document.querySelectorAll('[data-close]')) control.addEventListener('click',()=>$(control.dataset.close).close());
+
+$('select-all').addEventListener('change',event=>{
+  const checked=event.currentTarget.checked;
+  for (const box of $('users-table').querySelectorAll('input[data-user]')) box.checked=checked;
+  selection.clear();
+  if (checked) for (const user of pageUsers.values()) selection.set(user.id,user);
+  syncSelection();
+});
+
+$('batch-mail').addEventListener('click',()=>void openCompose([...selection.values()]));
+$('batch-ban').addEventListener('click',()=>openBan([...selection.values()]));
+$('batch-unban').addEventListener('click',()=>openBan([...selection.values()].map(user=>({...user,bannedAt:1}))));
+$('batch-delete').addEventListener('click',()=>openDelete([...selection.values()]));
 
 banForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const submit=$('ban-submit');
   if (submit.disabled) return;
-  const {id,bannedAt}=banTarget;
+  const list=banTargets;
+  const banning=list.some(user=>!user.bannedAt);
   submit.disabled=true;
   try {
-    await api('users/'+id+'/ban','PATCH',{banned:!bannedAt,reason:banForm.elements.reason.value});
+    const days=Number(banForm.elements.days.value);
+    if (list.length===1) {
+      await api('users/'+list[0].id+'/ban','PATCH',{banned:banning,reason:banForm.elements.reason.value,days});
+    } else {
+      await api('users/batch','POST',{action:banning ? 'ban' : 'unban',ids:list.map(user=>user.id),
+        reason:banForm.elements.reason.value,days});
+    }
     $('user-ban').close();
-    if ($('user-detail').open) void showDetail(id);
+    if ($('user-detail').open) void showDetail(list[0].id);
     await load();
+    setStatus(status,(banning ? '已封禁 ' : '已解封 ')+list.length+' 位玩家。');
   } catch (error) {
     setStatus($('ban-status'),error.message,true);
+  } finally {
+    submit.disabled=false;
+  }
+});
+
+deleteForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const submit=deleteForm.querySelector('[type="submit"]');
+  if (submit.disabled) return;
+  const list=deleteTargets;
+  submit.disabled=true;
+  try {
+    if (list.length===1) await api('users/'+list[0].id,'DELETE',{confirmation:list[0].id});
+    else await api('users/batch','POST',{action:'delete',ids:list.map(user=>user.id),confirmed:true});
+    $('user-delete').close();
+    if ($('user-detail').open) $('user-detail').close();
+    await load(1);
+    setStatus(status,'已删除 '+list.length+' 位玩家。');
+  } catch (error) {
+    setStatus($('delete-status'),error.message,true);
   } finally {
     submit.disabled=false;
   }
@@ -311,13 +442,21 @@ compose.addEventListener('submit',async event=>{
     return;
   }
   const fields=compose.elements;
-  const id=recipient.id;
+  const list=targets;
+  const key=templateKey;
+  const draft={requestId,items,sender:fields.sender.value,subject:fields.subject.value,body:fields.body.value,coins:Number(fields.coins.value)};
   submit.disabled=true;
   try {
-    await api('users/'+id+'/mail','POST',{requestId,items,subject:fields.subject.value,body:fields.body.value,coins:Number(fields.coins.value)});
+    const result=key ? await api('users/mail-templates/'+key,'PUT',draft)
+      : list.length===1 ? await api('users/'+list[0].id+'/mail','POST',draft)
+      : list.length ? await api('users/batch','POST',{action:'mail',ids:list.map(user=>user.id),...draft})
+      : await api('users/broadcast','POST',draft);
     $('user-compose').close();
-    if ($('user-detail').open) void showDetail(id);
-    setStatus(status,'邮件已发送给 '+channels[recipient.channel]+'玩家 '+id.slice(0,12)+'。');
+    if (list.length===1&&$('user-detail').open) void showDetail(list[0].id);
+    setStatus(status,key ? templateTitles[key]+'已保存。'
+      : list.length===1 ? '邮件已发送给 '+list[0].name+'。'
+      : list.length ? '已向 '+list.length+' 位玩家发送邮件。'
+      : '已群发给 '+number.format(result.recipients)+' 位玩家。');
   } catch (error) {
     setStatus($('compose-status'),error.message,true);
   } finally {

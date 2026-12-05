@@ -86,7 +86,7 @@
 }
 .admin-sidebar a svg{width:16px;height:16px;flex:none;opacity:.7}
 .admin-sidebar a:hover{background:var(--a-surface);color:var(--a-ink)}
-.admin-sidebar a[aria-current]{background:var(--a-accent-soft);color:var(--a-accent);font-weight:600}
+.admin-sidebar a[aria-current]{background:var(--a-accent-soft);color:var(--a-accent);font-weight:600;box-shadow:none}
 .admin-sidebar a[aria-current]::before{
   content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:2px;
   background:var(--a-accent);border-radius:2px;
@@ -355,7 +355,14 @@ details.card>summary:focus-visible{outline:2px solid var(--a-accent);outline-off
 .admin-main .user-row-actions button{min-height:30px;padding:3px 8px;white-space:nowrap}
 .user-id{font-family:ui-monospace,monospace;white-space:nowrap}
 .table .user-id{color:var(--a-ink-3);font-weight:400}
-.admin-main #guest-settings{margin-top:10px}
+.user-batch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;padding:8px 10px;
+  border:1px solid var(--a-line);border-radius:8px;background:var(--a-surface-2)}
+.user-batch p{margin:0;font-size:13px;color:var(--a-ink-2)}
+.admin-main .user-batch button{min-height:30px;padding:3px 10px}
+.table .user-select{width:36px;padding-inline:8px;text-align:center}
+.table .user-select input{width:15px;height:15px;margin:0;accent-color:var(--a-accent);cursor:pointer}
+.user-tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.admin-main .user-tools button{width:126px;max-width:100%}
 .user-state{white-space:nowrap;color:var(--a-accent)}
 .user-state--banned{color:var(--a-danger)}
 .admin-main p.user-asset-hint{margin-top:10px}

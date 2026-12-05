@@ -28,23 +28,36 @@
     <div class="page-head">
       <h1>用户管理</h1>
       <p>按注册渠道查看玩家、管理账户状态与发送游戏邮件。</p>
-      <button type="button" id="guest-settings">游客说明设置</button>
+      <div class="user-tools">
+        <button type="button" id="guest-settings">游客说明设置</button>
+        <button type="button" data-mail-template="starter-gear">游客首登邮件</button>
+        <button type="button" data-mail-template="welcome">成功注册邮件</button>
+        <button type="button" id="broadcast-mail">群发邮件</button>
+      </div>
     </div>
     <section class="card" aria-label="用户列表">
       <div class="card-head">
         <div class="user-channels" role="group" aria-label="注册渠道">
           <button type="button" data-channel="website" aria-pressed="true">官网渠道</button>
           <button type="button" data-channel="toy" aria-pressed="false">Toy 平台渠道</button>
+          <button type="button" data-channel="guests" aria-pressed="false">游客</button>
         </div>
         <form id="user-search" class="user-search">
-          <label class="field"><span>搜索玩家</span><input name="search" maxlength="32" placeholder="用户名或编号前缀"></label>
+          <label class="field"><span>搜索玩家</span><input name="search" maxlength="64" placeholder="用户名或编号前缀"></label>
           <button type="submit">搜索</button>
         </form>
       </div>
       <div class="card-body">
+        <div class="user-batch" id="batch-actions" hidden>
+          <p id="batch-count">已选 0 位玩家</p>
+          <button type="button" id="batch-mail">发邮件</button>
+          <button type="button" id="batch-ban">封禁</button>
+          <button type="button" id="batch-unban">解封</button>
+          <button type="button" id="batch-delete" class="danger">删除</button>
+        </div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th scope="col">玩家</th><th scope="col">总资产估值</th><th scope="col">哈皮币余额</th><th scope="col">活跃时长</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+            <thead><tr><th scope="col" class="user-select"><input type="checkbox" id="select-all" aria-label="全选本页玩家"></th><th scope="col">玩家</th><th scope="col">总资产估值</th><th scope="col">哈皮币余额</th><th id="account-time-heading" scope="col">注册时间</th><th scope="col">活跃时长</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
             <tbody id="users-table"></tbody>
           </table>
         </div>
@@ -78,6 +91,7 @@
       <div class="card-foot">
         <button type="button" id="detail-mail" class="primary">发送邮件</button>
         <button type="button" id="detail-ban">封禁</button>
+        <button type="button" id="detail-delete" class="danger">删除账户</button>
       </div>
     </dialog>
 
@@ -87,6 +101,7 @@
         <div class="card-body">
           <p id="ban-player"></p>
           <label class="field" id="reason-field"><span>封禁原因（选填）</span><input name="reason" maxlength="160"></label>
+          <label class="field" id="ban-days-field"><span>封禁时长（天，0 为永久）</span><input name="days" type="number" min="0" max="36500" step="1" value="1" required></label>
           <p class="status" id="ban-status" role="status"></p>
         </div>
         <div class="card-foot">
@@ -96,10 +111,26 @@
       </form>
     </dialog>
 
+    <dialog class="user-dialog" id="user-delete" aria-labelledby="delete-title">
+      <form id="delete-form">
+        <div class="card-head"><h2 id="delete-title">删除账户</h2></div>
+        <div class="card-body">
+          <p id="delete-player"></p>
+          <p>删除会清空所选账户的余额、库存、挂单、邮件和游戏进度，操作无法撤销。再次登录将从新存档开始。</p>
+          <p class="status" id="delete-status" role="status"></p>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="danger">确认删除</button>
+          <button type="button" data-close="user-delete" autofocus>取消</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog class="user-dialog" id="user-compose" aria-labelledby="compose-title">
       <form id="compose-form">
         <div class="card-head"><div><h2 id="compose-title">发送邮件</h2><p id="mail-recipient"></p></div></div>
         <div class="card-body">
+          <label class="field"><span>发件人</span><select name="sender"><option value="system">系统</option><option value="admin" selected>开发者</option></select></label>
           <label class="field"><span>主题</span><input name="subject" required maxlength="100"></label>
           <label class="field"><span>正文</span><textarea name="body" required maxlength="4000" rows="5"></textarea></label>
           <div class="fieldset">

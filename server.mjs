@@ -105,6 +105,7 @@ const toyRoutes = new Map([
   ['/api/toy/inventory', ['GET', 'PATCH']],
   ['/api/toy/mail', ['GET', 'PATCH']],
   ['/api/toy/activity', ['POST']],
+  ['/api/toy/profile', ['PATCH']],
   ['/api/toy/market', ['GET']]
 ]);
 const json = (res, status, body) => {
@@ -135,7 +136,14 @@ function isSameOriginWrite(req) {
 }
 
 function assertActive(id) {
-  if (accounts.blocked(id)) throw Object.assign(new Error('该账户已封禁，请联系管理员。'),{code:'PLAYER_BANNED'});
+  const ban=accounts.banInfo(id);
+  if (ban) throw Object.assign(new Error('该账户已封禁。'),{code:'PLAYER_BANNED',ban});
+}
+
+function assertToyGuest(id) {
+  if (accounts.identity(id).kind!=='guest') {
+    throw Object.assign(new Error('该游客存档已继承，请使用哔哩哔哩账号进入。'),{code:'TOY_GUEST_UPGRADED'});
+  }
 }
 
 function gameCookie(req,name) {
@@ -164,9 +172,13 @@ function cookie(req,name,value,maxAge) {
   return name+'='+value+'; HttpOnly; SameSite=Lax; Path=/'+(maxAge===undefined ? '' : '; Max-Age='+maxAge)+(secure ? '; Secure' : '');
 }
 
-function visitorFor(req,res) {
+function visitorFor(req,res,create=true) {
   if (req.toyVisitor) {
+    if (!find.get(req.toyVisitor.id)) {
+      throw Object.assign(new Error('游戏存档会话已失效，请刷新后重新进入。'),{code:'TOY_SESSION_EXPIRED'});
+    }
     assertActive(req.toyVisitor.id);
+    if (req.toyGuest) assertToyGuest(req.toyVisitor.id);
     return req.toyVisitor;
   }
   const registered=websiteAuth.visitor(sessionToken(req));
@@ -179,6 +191,9 @@ function visitorFor(req,res) {
     assertActive(guest.id);
     return guest;
   }
+  // 只有大厅入口负责建档，其余接口在没有访客凭据时直接拒绝，
+  // 避免首屏并发请求各自新建一份无人使用的游客记录。
+  if (!create) throw Object.assign(new Error('游戏会话尚未建立，请刷新后重试。'),{code:'SESSION_MISSING'});
   const id = randomUUID();
   accounts.register(id,()=>save.run(id,JSON.stringify(defaults)));
   res.setHeader('Set-Cookie',cookie(req,'toy_guest',id));
@@ -219,18 +234,36 @@ createServer(async (req, res) => {
       const credentials = /^(Bearer|Guest) ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
       if (!credentials) return json(res,401,{error:'请先读取 Toy 云存档或进入游客模式。'});
       const guest=credentials[1]==='Guest';
-      const id = (guest ? 'toy:guest:' : 'toy:') + createHash('sha256').update(credentials[2]).digest('hex');
+      const digest=createHash('sha256').update(credentials[2]).digest('hex');
+      const credentialId=(guest ? 'toy:guest:' : 'toy:')+digest;
+      const opening=url.pathname==='/api/toy/session';
+      let priorGuestId;
+      if (opening && !guest && req.headers['content-type']!==undefined) {
+        const body=await readJson(req,512);
+        if (body.error) return json(res,body.status,{error:body.error});
+        const key=body.value?.guestKey;
+        if (typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)) return json(res,400,{error:'游客存档凭据无效。'});
+        priorGuestId='toy:guest:'+createHash('sha256').update(key).digest('hex');
+      }
+      const id=guest ? credentialId : accounts.toyVisitor(credentialId);
       const row = find.get(id);
       assertActive(id);
-      if (url.pathname === '/api/toy/session') {
+      if (row && guest) assertToyGuest(id);
+      if (opening) {
         if (!row) {
           if (!websiteAuth.permitToy(requestIp(req),guest)) return json(res,429,{error:'当前会话创建次数过多，请稍后重试。'});
+          if (priorGuestId) {
+            const {status,...result}=accounts.upgradeToyGuest(credentialId,priorGuestId);
+            return json(res,status,result);
+          }
           accounts.register(id,()=>save.run(id,JSON.stringify(defaults)),guest ? 'guest' : 'registered');
         }
-        return json(res,200,{ready:true});
+        accounts.markArrival(id);
+        return json(res,200,{ready:true,guestInherited:!guest&&id!==credentialId});
       }
       if (!row) return json(res,401,{error:'Toy 存档会话尚未建立。'});
       req.toyVisitor = {id,state:JSON.parse(row.state)};
+      req.toyGuest=guest;
       url.pathname = url.pathname.replace('/api/toy/', '/api/');
     }
     const {pathname:path}=url;
@@ -253,11 +286,11 @@ createServer(async (req, res) => {
       const guest=action==='register' ? webGuest(req) : undefined;
       if (guest) assertActive(guest.id);
       const visitor=guest?.id ?? randomUUID();
-      const {status,token,error}=await websiteAuth.authenticate(action,body.value,{
+      const {status,token,error,code,ban}=await websiteAuth.authenticate(action,body.value,{
         visitor,previous,ip:requestIp(req),createVisitor:()=>save.run(visitor,JSON.stringify(defaults))
       });
       if (token) res.setHeader('Set-Cookie',[cookie(req,'outpost_session',token,sessionSeconds),cookie(req,'toy_guest','',0)]);
-      return json(res,status,error ? {error} : {ok:true});
+      return json(res,status,error ? {error,code,ban} : {ok:true});
     }
     if (path==='/api/admin/users/settings') {
       if (req.method==='GET') return json(res,200,{guestNotice:accounts.guestNotice()});
@@ -273,6 +306,28 @@ createServer(async (req, res) => {
         Number(url.searchParams.get('page') ?? 1),(url.searchParams.get('search') ?? '').trim().toLowerCase());
       return json(res,status,result);
     }
+    const mailTemplateRoute=/^\/api\/admin\/users\/mail-templates\/(starter-gear|welcome)$/.exec(path);
+    if (mailTemplateRoute || path==='/api/admin/users/broadcast') {
+      const key=mailTemplateRoute?.[1];
+      if (key && req.method==='GET') {
+        const {status,...result}=accounts.getMailTemplate(key);
+        return json(res,status,result);
+      }
+      if (req.method!==(key ? 'PUT' : 'POST')) return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
+      const body=await readJson(req,32768);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=key ? accounts.saveMailTemplate(key,body.value) : accounts.broadcast(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/users/batch') {
+      if (req.method!=='POST') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
+      const body=await readJson(req,65536);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=accounts.batch(body.value);
+      return json(res,status,result);
+    }
     const accountRoute=/^\/api\/admin\/users\/([a-f0-9]{32})(?:\/(ban|mail))?$/.exec(path);
     if (accountRoute) {
       const [,id,action]=accountRoute;
@@ -284,11 +339,14 @@ createServer(async (req, res) => {
         });
         return json(res,status,result);
       }
-      if (!action || req.method!==(action==='ban' ? 'PATCH' : 'POST')) return json(res,405,{error:'请求方法不受支持。'});
+      if (req.method!==(action==='ban' ? 'PATCH' : action==='mail' ? 'POST' : 'DELETE')) {
+        return json(res,405,{error:'请求方法不受支持。'});
+      }
       if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
       const body=await readJson(req,32768);
       if (body.error) return json(res,body.status,{error:body.error});
-      const {status,...result}=action==='ban' ? accounts.ban(id,body.value) : accounts.send(id,body.value);
+      const {status,...result}=action==='ban' ? accounts.ban(id,body.value)
+        : action==='mail' ? accounts.send(id,body.value) : accounts.remove(id,body.value?.confirmation);
       return json(res,status,result);
     }
     if (path==='/api/admin/item-images' && req.method==='POST') {
@@ -311,6 +369,7 @@ createServer(async (req, res) => {
       if (!id && req.method==='GET') return json(res,200,{items:inventory.definitions()});
       if (id && req.method==='DELETE') {
         if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台删除。'});
+        if (accounts.isTemplateItem(id)) return json(res,409,{error:'该物品用于系统邮件模板，无法删除。'});
         if (accounts.hasPendingItem(id)) return json(res,409,{error:'该物品仍有未领取的邮件附件，无法删除。'});
         const {status,...result}=inventory.remove(id);
         return json(res,status,result);
@@ -325,20 +384,30 @@ createServer(async (req, res) => {
     }
     if (path==='/api/market') {
       if (req.method!=='GET') return json(res,405,{error:'请求方法不受支持。'});
-      if (url.searchParams.has('mine')) return json(res,200,inventory.marketAccount(visitorFor(req,res).id));
+      if (url.searchParams.has('mine')) return json(res,200,inventory.marketAccount(visitorFor(req,res,false).id));
+      if (!req.toyVisitor) {
+        const visitor=websiteAuth.visitor(sessionToken(req)) ?? webGuest(req)?.id;
+        if (visitor) assertActive(visitor);
+      }
       const {status,...result}=inventory.market(url.searchParams.get('item'));
+      return json(res,status,result);
+    }
+    if (path==='/api/profile' && req.toyVisitor) {
+      const body=await readJson(req,4096);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=accounts.saveToyProfile(visitorFor(req,res,false).id,body.value);
       return json(res,status,result);
     }
     if (path==='/api/activity' || path==='/api/mail') {
       if (path==='/api/mail' && req.method==='GET') {
-        const {status,...result}=accounts.inbox(visitorFor(req,res).id,Number(url.searchParams.get('page') ?? 1));
+        const {status,...result}=accounts.inbox(visitorFor(req,res,false).id,Number(url.searchParams.get('page') ?? 1));
         return json(res,status,result);
       }
       if (req.method!==(path==='/api/activity' ? 'POST' : 'PATCH')) return json(res,405,{error:'请求方法不受支持。'});
       if (!req.toyVisitor && !isSameOriginWrite(req)) return json(res,403,{error:'请从游戏内操作。'});
       const body=await readJson(req,1024);
       if (body.error) return json(res,body.status,{error:body.error});
-      const visitor=visitorFor(req,res);
+      const visitor=visitorFor(req,res,false);
       const {status,...result}=path==='/api/activity' ? accounts.activity(visitor.id) : accounts.mailAction(visitor.id,body.value);
       return json(res,status,result);
     }
@@ -381,17 +450,17 @@ createServer(async (req, res) => {
       if (!isSameOriginWrite(req)) return json(res,403,{error:'请从游戏内操作。'});
       const body=await readJson(req,1024);
       if (body.error) return json(res,body.status,{error:body.error});
-      const visitor=visitorFor(req,res);
+      const visitor=visitorFor(req,res,false);
       const {status,...result}=inventory.importTestSave(visitor.id,testSave);
       return json(res,status,result);
     }
     if (path==='/api/inventory') {
-      if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res).id));
+      if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res,false).id));
       if (req.method!=='PATCH') return json(res,405,{error:'请求方法不受支持。'});
       if (!req.toyVisitor && req.headers['sec-fetch-site']==='cross-site') return json(res,403,{error:'请从游戏内操作。'});
       const body=await readJson(req,4096);
       if (body.error) return json(res,body.status,{error:body.error});
-      const visitor=visitorFor(req,res);
+      const visitor=visitorFor(req,res,false);
       const savedValue=visitor.state.secureAutoValue;
       if (['marketBuy','marketSell','marketCancel'].includes(body.value?.kind)&&accounts.identity(visitor.id).kind==='guest') {
         return json(res,403,{error:'请登录正式账户后参与交易。'});
@@ -474,6 +543,7 @@ createServer(async (req, res) => {
       if (!roster.some(item => item.id === state.operator)) state.operator = defaults.operator;
       if (update) save.run(visitor.id,JSON.stringify(state));
       const account=accounts.identity(visitor.id);
+      accounts.markArrival(visitor.id);
       return json(res, 200, {catalog:{...catalog, profile:{...catalog.profile,name:account.name,coins:inventory.balance(visitor.id)}, operators:roster},
         account:{...account,guestNotice:accounts.guestNotice()}, state, appearance: appearance.read(),
         background: existsSync(resolvePublic('media/background.mp4')) ? 'media/background.mp4' : player});
@@ -512,7 +582,10 @@ createServer(async (req, res) => {
       stream.pipe(res);
     } else res.end();
   } catch (error) {
-    if (!res.headersSent && error.code==='PLAYER_BANNED') json(res,403,{code:error.code,error:error.message});
+    if (!res.headersSent && error.code==='PLAYER_BANNED') json(res,403,{code:error.code,error:error.message,ban:error.ban});
+    else if (!res.headersSent && error.code==='SESSION_MISSING') json(res,401,{code:error.code,error:error.message});
+    else if (!res.headersSent && error.code==='TOY_SESSION_EXPIRED') json(res,401,{code:error.code,error:error.message});
+    else if (!res.headersSent && error.code==='TOY_GUEST_UPGRADED') json(res,409,{code:error.code,error:error.message});
     else if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 500, {error:'资源暂不可用'});
     else res.destroy();
   }

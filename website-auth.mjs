@@ -85,8 +85,9 @@ export function createWebsiteAuth(db, accounts) {
           ()=>saveCredentials.run(username,visitor,salt,key).changes===1,()=>issue(visitor,previous));
       }
       const matches=timingSafeEqual(key,record?.password_key ?? dummyPassword);
-      if (!matches||!record) return {status:401,error:'用户名或密码不正确。'};
-      if (accounts.blocked(record.visitor)) return {status:403,error:'该账户已封禁，请联系管理员。'};
+      if (!matches||!record||credentials.get(username)?.visitor!==record.visitor) return {status:401,error:'用户名或密码不正确。'};
+      const ban=accounts.banInfo(record.visitor);
+      if (ban) return {status:403,code:'PLAYER_BANNED',ban,error:'该账户已封禁。',token:issue(record.visitor,previous)};
       return {status:200,token:issue(record.visitor,previous)};
     }
   };

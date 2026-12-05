@@ -25,7 +25,7 @@ export function toyAsset(path) {
 }
 
 export function toyFetch(path, options = {}) {
-  const route = /^\/?api\/(lobby|inventory|market|mail|activity)(\?.*)?$/.exec(path);
+  const route = /^\/?api\/(lobby|inventory|market|mail|activity|profile)(\?.*)?$/.exec(path);
   if (!route || !session) return Promise.resolve(new Response(null, {status:403}));
   return request('/api/toy/' + route[1] + (route[2] || ''), options, session);
 }
@@ -82,7 +82,12 @@ async function showToyProfile() {
       const result=await profileRequest;
       const nickname=typeof result?.nickname==='string' ? result.nickname.trim().slice(0,64) : '';
       const avatar=profileAvatar(result?.avatar);
-      if (nickname||avatar) playerProfile={nickname,avatar};
+      if (nickname) {
+        const response=await toyFetch('/api/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({nickname,avatar})});
+        if (!response.ok) return;
+        playerProfile={nickname,avatar};
+      }
     }
     if (playerProfile) window.dispatchEvent(new CustomEvent('outpost:toy-profile',{detail:playerProfile}));
   } catch {
@@ -107,10 +112,19 @@ async function start({guestMode=false,automatic=false}={}) {
       return;
     }
     status.textContent='正在连接游戏服务器…';
-    const response=await request('/api/toy/session',{method:'POST'},{key,guestMode});
+    const sessionOptions={method:'POST'};
+    if (!guestMode&&session?.guestMode) {
+      sessionOptions.headers={'Content-Type':'application/json'};
+      sessionOptions.body=JSON.stringify({guestKey:session.key});
+    }
+    const response=await request('/api/toy/session',sessionOptions,{key,guestMode});
     if (version!==requestVersion) return;
     if (!response.ok) {
       const result=await response.json().catch(()=>null);
+      if (result?.code==='PLAYER_BANNED'&&result.ban) {
+        const {showBan}=await import('./account.js');
+        showBan(result.ban);
+      }
       throw new Error(result?.error ?? '游戏服务器未接受连接，请稍后重试。');
     }
     if (appStarted) {
@@ -126,6 +140,8 @@ async function start({guestMode=false,automatic=false}={}) {
     await import('./lobby.js');
     appStarted=true;
     gate.hidden=true;
+    // 进入游戏后自动请求一次官方资料，避免左上角一直显示「B 站玩家」。
+    void showToyProfile();
   } catch (error) {
     if (version!==requestVersion) return;
     const needsLogin=error?.type==='not_logged_in';

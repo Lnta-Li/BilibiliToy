@@ -11,7 +11,40 @@ async function accountRequest(method,body={}) {
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
   });
   const result=await response.json().catch(()=>null);
-  if (!response.ok) throw new Error(result?.error ?? '账户服务暂不可用，请稍后再试。');
+  if (!response.ok) {
+    if (result?.code==='PLAYER_BANNED') showBan(result.ban);
+    throw new Error(result?.error ?? '账户服务暂不可用，请稍后再试。');
+  }
+}
+
+export function showBan(ban) {
+  if (!ban || document.getElementById('account-ban')) return;
+  const dialog=document.createElement('dialog');
+  dialog.id='account-ban';
+  dialog.className='account-dialog';
+  dialog.setAttribute('closedby','none');
+  dialog.setAttribute('aria-labelledby','account-ban-title');
+  dialog.setAttribute('aria-describedby','account-ban-info');
+  const title=document.createElement('h2');
+  title.id='account-ban-title';
+  title.textContent='账户已封禁';
+  const info=document.createElement('p');
+  info.id='account-ban-info';
+  const lines=['原因：'+(ban.reason||'未填写'),
+    ban.permanent ? '封禁时长：永久' : '封禁时长：'+ban.days+' 天'];
+  if (!ban.permanent) lines.push('距解封：'+ban.remainingDays+' 天');
+  info.textContent=lines.join('\n');
+  dialog.append(title,info);
+  dialog.addEventListener('cancel',event=>event.preventDefault());
+  dialog.addEventListener('close',()=>{if (!dialog.open) dialog.showModal();});
+  window.addEventListener('keydown',event=>{
+    if (event.key==='Escape'&&dialog.open) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  },true);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function selectMode(next) {

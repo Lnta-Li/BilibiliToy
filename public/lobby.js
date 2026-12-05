@@ -4,7 +4,7 @@ import { currencyName, defaultSecureAutoValue, hasValidSecureValue } from './inv
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
-import { showGuestNotice, signOut } from './account.js';
+import { showBan, showGuestNotice, signOut } from './account.js';
 
 const $ = id => document.getElementById(id);
 const panel = $('panel');
@@ -144,13 +144,12 @@ function renderAccount() {
   const profile=username.closest('button');
   username.textContent=toyProfile?.nickname || model.catalog.profile.name;
   const avatar=profile.querySelector('img');
-  if (toyProfile?.avatar && avatar.src!==toyProfile.avatar) {
+  const avatarUrl=toyProfile?.avatar || model.account?.avatar;
+  if (avatarUrl && avatar.dataset.requested!==avatarUrl) {
     avatar.referrerPolicy='no-referrer';
-    avatar.addEventListener('error',()=>{
-      toyProfile={...toyProfile,avatar:''};
-      avatar.src='media/default-avatar.svg';
-    },{once:true});
-    avatar.src=toyProfile.avatar;
+    avatar.dataset.requested=avatarUrl;
+    avatar.addEventListener('error',()=>{avatar.src='media/default-avatar.svg';},{once:true});
+    avatar.src=avatarUrl;
   }
   profile.setAttribute('aria-label',model.account?.kind==='registered' ? '打开个人中心' : '查看游客账号');
 }
@@ -671,11 +670,15 @@ $('squad').addEventListener('change', async event => {
 try {
   const response = await fetch('api/lobby');
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? '大厅加载失败，请刷新。');
-  model = result;
-  syncScreen();
-  render();
-  startActivity();
+  if (result.code==='PLAYER_BANNED') {
+    showBan(result.ban);
+  } else {
+    if (!response.ok) throw new Error(result.error ?? '大厅加载失败，请刷新。');
+    model = result;
+    syncScreen();
+    render();
+    startActivity();
+  }
 } catch (error) {
   notify(error.message,{error:true});
 }

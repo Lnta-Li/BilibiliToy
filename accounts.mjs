@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { currencyName } from './public/inventory-model.js';
 
 const welcome = {
@@ -6,9 +6,26 @@ const welcome = {
   body:'欢迎加入前哨！前往仓库整理装备，到交易行挑选物资，再选一张地图熟悉战区。附件里的哈皮币是你的新兵补给，记得领取。祝你行动顺利！',
   coins:10_000_000
 };
+const starter = {
+  subject:'前哨出勤补给',
+  body:'欢迎来到前哨！附件是一套出勤装备，包括头甲、M7、安全箱、胸挂、背包、240 发 6.8×51 毫米弹药和医疗维修物资。领取后到仓库整理装备，祝你行动顺利！',
+  coins:0
+};
+const starterQuantities = new Map([
+  ['reference-11010006003',1], ['reference-11050006003',1], ['reference-18010000016',1],
+  ['reference-18100000002',1], ['reference-safe-2x2',1], ['reference-11070004004',1],
+  ['reference-11080006004',1], ['reference-37150500001',4], ['reference-14020000006',1],
+  ['reference-14070000008',3], ['reference-14050000003',1], ['reference-14040000001',1],
+  ['reference-14060000003',1], ['reference-14060000004',1], ['reference-14030000003',1]
+]);
+const defaultTemplates = new Map([
+  ['starter-gear',{...starter,items:[...starterQuantities].map(([id,quantity])=>({id,quantity}))}],
+  ['welcome',{...welcome,items:[]}]
+]);
+const dayMs=24*60*60*1000;
 const defaultGuestNotice = {
   title:'当前以游客身份游玩',
-  body:'你可以先体验前哨。游客无法访问个人中心，切换设备、清除浏览器数据或结束试玩后，进度可能无法找回。登录后可以保存正式账户的进度，并使用交易行。'
+  body:'你可以先体验前哨。游客无法访问个人中心，切换设备或清除本地数据后，进度可能无法找回。在当前游戏会话注册新账号时，游客进度会随账号一起保存。登录正式账号后可以使用交易行。'
 };
 const token = () => randomBytes(16).toString('hex');
 const failure = (status,error) => ({status,error});
@@ -47,22 +64,45 @@ export function createAccounts(db, inventory, now=Date.now) {
       UNIQUE(recipient,request_id)
     );
     CREATE INDEX IF NOT EXISTS player_mail_recipient ON player_mail(recipient,created_at DESC,id DESC);
+    CREATE TABLE IF NOT EXISTS toy_account_links (
+      credential_id TEXT PRIMARY KEY,
+      visitor TEXT NOT NULL UNIQUE REFERENCES player_accounts(visitor)
+    );
     CREATE TABLE IF NOT EXISTS account_settings (key TEXT PRIMARY KEY,data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS mail_broadcasts (id TEXT PRIMARY KEY, recipient_count INTEGER NOT NULL);
     INSERT OR IGNORE INTO player_accounts (visitor,public_id,channel,kind)
       SELECT id,lower(hex(randomblob(16))),CASE WHEN id LIKE 'toy:%' THEN 'toy' ELSE 'website' END,
         CASE WHEN id LIKE 'toy:%' AND id NOT LIKE 'toy:guest:%' THEN 'registered' ELSE 'guest' END
       FROM visitors WHERE NOT EXISTS (SELECT 1 FROM player_accounts WHERE visitor=visitors.id);
   `);
-  const insertAccount=db.prepare('INSERT INTO player_accounts (visitor,public_id,channel,kind,registered_at) VALUES (?,?,?,?,?)');
+  const present=new Set(db.prepare('PRAGMA table_info(player_accounts)').all().map(column=>column.name));
+  for (const [name,type] of [['first_seen','INTEGER'],['guest_code','TEXT'],['avatar','TEXT'],['banned_until','INTEGER']]) {
+    if (!present.has(name)) db.exec(`ALTER TABLE player_accounts ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS player_accounts_guest_code ON player_accounts(guest_code);
+    CREATE INDEX IF NOT EXISTS player_accounts_first_seen ON player_accounts(kind,first_seen DESC,public_id);
+    UPDATE player_accounts SET first_seen=COALESCE(registered_at,last_seen)
+      WHERE first_seen IS NULL AND (registered_at IS NOT NULL OR last_seen IS NOT NULL);
+  `);
+  const codeExists=db.prepare('SELECT 1 FROM player_accounts WHERE guest_code=?');
+  const setCode=db.prepare('UPDATE player_accounts SET guest_code=? WHERE visitor=?');
+  const insertAccount=db.prepare(`INSERT INTO player_accounts
+    (visitor,public_id,channel,kind,registered_at,first_seen,guest_code) VALUES (?,?,?,?,?,?,?)`);
+  const markArrival=db.prepare('UPDATE player_accounts SET first_seen=? WHERE visitor=? AND first_seen IS NULL');
+  const updateToyProfile=db.prepare("UPDATE player_accounts SET name=?,avatar=? WHERE visitor=? AND channel='toy' AND kind='registered'");
   const promoteAccount=db.prepare("UPDATE player_accounts SET kind='registered',name=?,registered_at=? WHERE visitor=? AND kind='guest' AND channel='website'");
-  const getNotice=db.prepare("SELECT data FROM account_settings WHERE key='guest-notice'");
-  const saveNotice=db.prepare("INSERT INTO account_settings VALUES ('guest-notice',?) ON CONFLICT(key) DO UPDATE SET data=excluded.data");
+  const promoteToy=db.prepare("UPDATE player_accounts SET kind='registered',registered_at=? WHERE visitor=?");
+  const accountLink=db.prepare('SELECT visitor FROM toy_account_links WHERE credential_id=?');
+  const linkToy=db.prepare('INSERT INTO toy_account_links VALUES (?,?)');
+  const getSetting=db.prepare('SELECT data FROM account_settings WHERE key=?');
+  const saveSetting=db.prepare('INSERT INTO account_settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data');
   const insertMail=db.prepare(`INSERT INTO player_mail
     (id,recipient,sender,subject,body,coins,items,created_at,request_id) VALUES (?,?,?,?,?,?,?,?,?)`);
   const byPublicId=db.prepare('SELECT * FROM player_accounts WHERE public_id=?');
   const byVisitor=db.prepare('SELECT * FROM player_accounts WHERE visitor=?');
   const setPresence=db.prepare('UPDATE player_accounts SET last_seen=?,play_ms=play_ms+? WHERE visitor=?');
-  const setBan=db.prepare('UPDATE player_accounts SET banned_at=?,ban_reason=? WHERE visitor=?');
+  const setBan=db.prepare('UPDATE player_accounts SET banned_at=?,banned_until=?,ban_reason=? WHERE visitor=?');
   const mailRow=db.prepare('SELECT * FROM player_mail WHERE recipient=? AND id=?');
   const sentMail=db.prepare('SELECT id FROM player_mail WHERE recipient=? AND request_id=?');
   const mailCount=db.prepare('SELECT COUNT(*) AS total,COUNT(*) FILTER (WHERE read_at IS NULL) AS unread FROM player_mail WHERE recipient=?');
@@ -73,9 +113,18 @@ export function createAccounts(db, inventory, now=Date.now) {
     WHERE claimed_at IS NULL AND json_extract(attachment.value,'$.id')=?
     AND NOT EXISTS (SELECT 1 FROM json_each(player_mail.claims) WHERE value=json_extract(attachment.value,'$.id'))
     LIMIT 1`);
-  const findAccountPage=db.prepare(`SELECT * FROM player_accounts WHERE channel=? AND (public_id LIKE ? ESCAPE '!' OR lower(name) LIKE ? ESCAPE '!')
-    ORDER BY registered_at DESC,public_id LIMIT 50 OFFSET ?`);
-  const countAccountPage=db.prepare("SELECT COUNT(*) AS total FROM player_accounts WHERE channel=? AND (public_id LIKE ? ESCAPE '!' OR lower(name) LIKE ? ESCAPE '!')");
+  const tabFilter=`
+    WHERE (CASE WHEN kind='guest' THEN 'guests' ELSE channel END)=?
+    AND (public_id LIKE ? ESCAPE '!' OR lower(CASE WHEN kind='guest' THEN '游客'||guest_code ELSE name END) LIKE ? ESCAPE '!')
+  `;
+  const findAccountPage=db.prepare(`SELECT * FROM player_accounts ${tabFilter}
+    ORDER BY (CASE WHEN kind='guest' THEN first_seen ELSE registered_at END) DESC,public_id LIMIT 50 OFFSET ?`);
+  const countAccountPage=db.prepare('SELECT COUNT(*) AS total FROM player_accounts '+tabFilter);
+  const broadcastResult=db.prepare('SELECT recipient_count FROM mail_broadcasts WHERE id=?');
+  const saveBroadcast=db.prepare('INSERT INTO mail_broadcasts VALUES (?,?)');
+  const broadcastMail=db.prepare(`INSERT INTO player_mail
+    (id,recipient,sender,subject,body,coins,items,created_at,request_id)
+    SELECT lower(hex(randomblob(16))),visitor,?,?,?,?,?,?,? FROM player_accounts`);
 
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -89,9 +138,44 @@ export function createAccounts(db, inventory, now=Date.now) {
     }
   }
 
+  function guestCode() {
+    let code;
+    do { code=randomInt(36**6).toString(36).toUpperCase().padStart(6,'0'); }
+    while (!/[A-Z]/.test(code)||!/[0-9]/.test(code)||codeExists.get(code));
+    return code;
+  }
+
+  transaction(()=>{
+    for (const {visitor} of db.prepare("SELECT visitor FROM player_accounts WHERE kind='guest' AND guest_code IS NULL").all()) {
+      setCode.run(guestCode(),visitor);
+    }
+  });
+
+  function createAccount(visitor,channel,kind) {
+    const timestamp=now();
+    insertAccount.run(visitor,token(),channel,kind,kind==='registered' ? timestamp : null,timestamp,kind==='guest' ? guestCode() : null);
+  }
+
+  function nameOf(row) {
+    return row.kind==='guest' ? '游客'+row.guest_code : row.name || 'B 站玩家';
+  }
+
+  function currentBan(row) {
+    if (!row || row.banned_at===null || row.banned_at===undefined) return null;
+    if (row.banned_until===null||row.banned_until===undefined) {
+      return {reason:row.ban_reason,permanent:true,days:0,remainingDays:null,until:null};
+    }
+    const remaining=row.banned_until-now();
+    if (remaining<=0) return null;
+    return {reason:row.ban_reason,permanent:false,days:Math.ceil((row.banned_until-row.banned_at)/dayMs),
+      remainingDays:Math.ceil(remaining/dayMs),until:row.banned_until};
+  }
+
   function publicAccount(row, assets) {
-    return {id:row.public_id,channel:row.channel,kind:row.kind,name:row.name,registeredAt:row.registered_at,lastSeen:row.last_seen,
-      playSeconds:Math.floor(row.play_ms/1000),bannedAt:row.banned_at,banReason:row.ban_reason,
+    const ban=currentBan(row);
+    return {id:row.public_id,channel:row.channel,kind:row.kind,name:nameOf(row),registeredAt:row.registered_at,
+      firstSeen:row.first_seen,lastSeen:row.last_seen,playSeconds:Math.floor(row.play_ms/1000),
+      bannedAt:ban ? row.banned_at : null,banReason:ban?.reason ?? '',ban,
       balance:assets.balance,totalAssets:assets.totalAssets,itemCount:assets.itemCount};
   }
 
@@ -111,44 +195,143 @@ export function createAccounts(db, inventory, now=Date.now) {
     return id;
   }
 
+  const setting=(key,fallback)=>JSON.parse(getSetting.get(key)?.data ?? 'null') ?? fallback;
+  const template=key=>setting(key,defaultTemplates.get(key));
+
+  function compose(input) {
+    const subject=asText(input?.subject);
+    const body=asText(input?.body);
+    const coins=input?.coins ?? 0;
+    const items=input?.items ?? [];
+    if (!subject||subject.length>100||!body||body.length>4000
+      ||!safeValue(coins,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(items)||items.length>30) {
+      return failure(400,'主题、正文或附件参数无效。');
+    }
+    const defs=items.length ? new Map(inventory.definitions().map(item=>[item.id,item])) : new Map();
+    const attachments=new Map();
+    let units=0;
+    for (const item of items) {
+      const def=defs.get(item?.id);
+      if (!def||!safeValue(item.quantity,1,100)||(units+=item.quantity)>100) {
+        return failure(400,'道具不存在，或每封邮件的道具总数超过 100。');
+      }
+      const quantity=(attachments.get(def.id)?.quantity ?? 0)+item.quantity;
+      attachments.set(def.id,{id:def.id,name:def.name,image:def.image,quantity});
+    }
+    return {subject,body,coins,items:[...attachments.values()]};
+  }
+
+  function sendTemplate(visitor,key) {
+    if (sentMail.get(visitor,key)) return;
+    const mail=compose(template(key));
+    if (mail.error) throw new Error('Invalid system mail template: '+key);
+    saveMail(visitor,'system',mail,mail.items,key);
+  }
+
+  const validRequest=input=>typeof input?.requestId==='string'&&/^[a-f0-9-]{36}$/.test(input.requestId)
+    && ['system','admin',undefined].includes(input.sender);
+
+  function parseBan(input) {
+    const reason=asText(input?.reason);
+    const days=input?.days ?? 1;
+    if (typeof input?.banned!=='boolean'||reason.length>160||!safeValue(days,0,36500)) {
+      return failure(400,'请输入 0–36500 的封禁天数，0 表示永久封禁。');
+    }
+    return {banned:input.banned,reason,days};
+  }
+
+  function applyBan(row, ban) {
+    if (!ban.banned) {
+      setBan.run(null,null,'',row.visitor);
+      return;
+    }
+    const starts=now();
+    setBan.run(starts,ban.days ? starts+ban.days*dayMs : null,ban.reason,row.visitor);
+  }
+
+  function eraseRows(rows) {
+    for (const row of rows) {
+      for (const table of ['website_sessions','website_credentials','toy_account_links','market_listings','player_inventories']) {
+        db.prepare(`DELETE FROM ${table} WHERE visitor=?`).run(row.visitor);
+      }
+      db.prepare('DELETE FROM player_mail WHERE recipient=?').run(row.visitor);
+      db.prepare('DELETE FROM player_accounts WHERE visitor=?').run(row.visitor);
+      db.prepare('DELETE FROM visitors WHERE id=?').run(row.visitor);
+    }
+  }
+
   return {
     register(visitor, createVisitor, kind='guest') {
       transaction(()=>{
         createVisitor();
-        insertAccount.run(visitor,token(),contactChannel(visitor),kind,kind==='registered' ? now() : null);
-        if (kind==='registered') saveMail(visitor,'system',welcome,[],'welcome');
+        createAccount(visitor,contactChannel(visitor),kind);
+        if (kind==='registered') sendTemplate(visitor,'welcome');
+        sendTemplate(visitor,'starter-gear');
       });
     },
     registerWebsite(visitor, name, createVisitor, saveCredentials, issueSession) {
       return transaction(()=>{
         const current=byVisitor.get(visitor);
-        if (current && (current.kind!=='guest'||current.channel!=='website'||current.banned_at!==null)) {
+        if (current && (current.kind!=='guest'||current.channel!=='website'||currentBan(current))) {
           return failure(409,'当前访客会话已变化，请刷新后重试。');
         }
         if (!current) {
           createVisitor();
-          insertAccount.run(visitor,token(),'website','guest',null);
+          createAccount(visitor,'website','guest');
         }
         if (!saveCredentials()) return failure(409,'该用户名已被使用。');
         promoteAccount.run(name,now(),visitor);
-        saveMail(visitor,'system',welcome,[],'welcome');
+        sendTemplate(visitor,'welcome');
+        sendTemplate(visitor,'starter-gear');
         return {status:201,token:issueSession()};
+      });
+    },
+    toyVisitor(credentialId) {return accountLink.get(credentialId)?.visitor ?? credentialId;},
+    upgradeToyGuest(credentialId, visitor) {
+      return transaction(()=>{
+        const existing=accountLink.get(credentialId);
+        if (existing?.visitor===visitor) return {status:200,ready:true,guestInherited:true};
+        if (existing||byVisitor.get(credentialId)) return failure(409,'该哔哩哔哩账号已有游戏存档。');
+        const guest=byVisitor.get(visitor);
+        if (!guest||guest.channel!=='toy'||guest.kind!=='guest'||currentBan(guest)) {
+          return failure(409,'该游客存档不可继承。');
+        }
+        linkToy.run(credentialId,visitor);
+        promoteToy.run(now(),visitor);
+        sendTemplate(visitor,'welcome');
+        sendTemplate(visitor,'starter-gear');
+        return {status:200,ready:true,guestInherited:true};
       });
     },
     identity(visitor) {
       const row=byVisitor.get(visitor);
-      return {kind:row.kind,channel:row.channel,
-        name:row.name || (row.kind==='guest' ? '游客' : 'B 站玩家')};
+      return {kind:row.kind,channel:row.channel,name:nameOf(row),avatar:row.avatar};
     },
-    guestNotice() {return JSON.parse(getNotice.get()?.data ?? 'null') ?? defaultGuestNotice;},
+    markArrival(visitor) {markArrival.run(now(),visitor);},
+    saveToyProfile(visitor,input) {
+      const name=asText(input?.nickname);
+      if (!name||name.length>64||typeof input?.avatar!=='string'||input.avatar.length>2048) return failure(400,'用户资料格式无效。');
+      let avatar=null;
+      if (input.avatar) {
+        try {
+          const url=new URL(input.avatar);
+          if (url.protocol==='https:'&&/(^|\.)(hdslb\.com|biliimg\.com)$/.test(url.hostname)
+            &&!url.username&&!url.password) avatar=url.href;
+        } catch {}
+        if (!avatar) return failure(400,'头像地址无效。');
+      }
+      if (!updateToyProfile.run(name,avatar,visitor).changes) return failure(403,'请登录正式 Toy 账户。');
+      return {status:200,name,avatar};
+    },
+    guestNotice() {return setting('guest-notice',defaultGuestNotice);},
     saveGuestNotice(input) {
       const title=asText(input?.title);
       const body=asText(input?.body);
       if (!title||title.length>40||!body||body.length>500) return failure(400,'请输入 1–40 字标题和 1–500 字说明。');
-      saveNotice.run(JSON.stringify({title,body}));
+      saveSetting.run('guest-notice',JSON.stringify({title,body}));
       return {status:200,guestNotice:{title,body}};
     },
-    blocked(visitor) {return byVisitor.get(visitor)?.banned_at != null;},
+    banInfo(visitor) {return currentBan(byVisitor.get(visitor));},
     activity(visitor) {
       const timestamp=now();
       const previous=byVisitor.get(visitor)?.last_seen;
@@ -159,7 +342,7 @@ export function createAccounts(db, inventory, now=Date.now) {
       return {status:200,unread:mailCount.get(visitor).unread};
     },
     list(channel, page, search) {
-      if (!['website','toy'].includes(channel)||!safeValue(page,1,100_000)||search.length>32) {
+      if (!['website','toy','guests'].includes(channel)||!safeValue(page,1,100_000)||search.length>64) {
         return failure(400,'渠道、页码或玩家编号无效。');
       }
       const pattern=search.replace(/[!%_]/g,'!$&')+'%';
@@ -178,38 +361,91 @@ export function createAccounts(db, inventory, now=Date.now) {
     ban(id, input) {
       const row=byPublicId.get(id);
       if (!row) return failure(404,'玩家不存在。');
-      const reason=asText(input?.reason);
-      if (typeof input?.banned!=='boolean'||reason.length>160) return failure(400,'封禁参数无效。');
-      setBan.run(input.banned ? row.banned_at ?? now() : null,input.banned ? reason : '',row.visitor);
+      const ban=parseBan(input);
+      if (ban.error) return ban;
+      applyBan(row,ban);
       return {status:200,banned:input.banned};
+    },
+    remove(id, confirmation) {
+      if (confirmation!==id) return failure(400,'请确认要清空的玩家。');
+      return transaction(()=>{
+        const row=byPublicId.get(id);
+        if (!row) return failure(404,'玩家不存在。');
+        eraseRows([row]);
+        return {status:200,id};
+      });
+    },
+    batch(input) {
+      const action=input?.action;
+      const ids=Array.isArray(input?.ids) ? [...new Set(input.ids)] : [];
+      if (!['ban','unban','mail','delete'].includes(action)||!ids.length||ids.length>50
+        ||!ids.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id))) {
+        return failure(400,'请选择 1–50 位玩家，并指定批量操作。');
+      }
+      const rows=[];
+      const missing=[];
+      for (const id of ids) {
+        const row=byPublicId.get(id);
+        if (row) rows.push(row);
+        else missing.push(id);
+      }
+      if (!rows.length) return failure(404,'所选玩家不存在。');
+      if (action==='delete') {
+        if (input?.confirmed!==true) return failure(400,'请确认要清空所选玩家。');
+        transaction(()=>eraseRows(rows));
+        return {status:200,action,affected:rows.length,missing:missing.length};
+      }
+      if (action==='mail') {
+        if (!validRequest(input)) return failure(400,'发件人或发送凭据无效。');
+        const draft=compose(input);
+        if (draft.error) return draft;
+        const sent=transaction(()=>{
+          let count=0;
+          for (const row of rows) {
+            if (sentMail.get(row.visitor,input.requestId)) continue;
+            saveMail(row.visitor,input.sender ?? 'admin',draft,draft.items,input.requestId);
+            count++;
+          }
+          return count;
+        });
+        return {status:201,action,affected:sent,missing:missing.length};
+      }
+      const ban=parseBan({...input,banned:action==='ban'});
+      if (ban.error) return ban;
+      transaction(()=>{for (const row of rows) applyBan(row,ban);});
+      return {status:200,action,affected:rows.length,missing:missing.length};
+    },
+    getMailTemplate(key) {return {status:200,template:{...template(key),sender:'system'}};},
+    saveMailTemplate(key,input) {
+      const draft=compose(input);
+      if (draft.error) return draft;
+      saveSetting.run(key,JSON.stringify({subject:draft.subject,body:draft.body,coins:draft.coins,
+        items:draft.items.map(({id,quantity})=>({id,quantity}))}));
+      return {status:200};
     },
     send(id, input) {
       const row=byPublicId.get(id);
       if (!row) return failure(404,'玩家不存在。');
-      const subject=asText(input?.subject);
-      const body=asText(input?.body);
-      const requestId=asText(input?.requestId);
-      const coins=input?.coins ?? 0;
-      const items=input?.items ?? [];
-      if (!subject||subject.length>100||!body||body.length>4000||!/^[a-f0-9-]{36}$/.test(requestId)
-        ||!safeValue(coins,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(items)||items.length>30) {
-        return failure(400,'主题、正文或附件参数无效。');
-      }
-      const existing=sentMail.get(row.visitor,requestId);
+      if (!validRequest(input)) return failure(400,'发件人或发送凭据无效。');
+      const existing=sentMail.get(row.visitor,input.requestId);
       if (existing) return {status:200,id:existing.id};
-      const defs=new Map(inventory.definitions().map(item=>[item.id,item]));
-      const attachments=new Map();
-      let units=0;
-      for (const item of items) {
-        const def=defs.get(item?.id);
-        if (!def||!safeValue(item.quantity,1,100)||(units+=item.quantity)>100) {
-          return failure(400,'道具不存在，或每封邮件的道具总数超过 100。');
-        }
-        const quantity=(attachments.get(def.id)?.quantity ?? 0)+item.quantity;
-        attachments.set(def.id,{id:def.id,name:def.name,image:def.image,quantity});
-      }
-      const messageId=saveMail(row.visitor,'admin',{subject,body,coins},[...attachments.values()],requestId);
+      const draft=compose(input);
+      if (draft.error) return draft;
+      const messageId=saveMail(row.visitor,input.sender ?? 'admin',draft,draft.items,input.requestId);
       return {status:201,id:messageId};
+    },
+    broadcast(input) {
+      if (!validRequest(input)) return failure(400,'发件人或发送凭据无效。');
+      return transaction(()=>{
+        const previous=broadcastResult.get(input.requestId);
+        if (previous) return {status:200,recipients:previous.recipient_count};
+        const draft=compose(input);
+        if (draft.error) return draft;
+        const {changes}=broadcastMail.run(input.sender ?? 'admin',draft.subject,draft.body,draft.coins,
+          JSON.stringify(draft.items),now(),input.requestId);
+        saveBroadcast.run(input.requestId,changes);
+        return {status:201,recipients:changes};
+      });
     },
     inbox(visitor,page) {
       if (!safeValue(page,1,100_000)) return failure(400,'邮件页码无效。');
@@ -247,6 +483,7 @@ export function createAccounts(db, inventory, now=Date.now) {
         return {status:200,message:message(mailRow.get(visitor,id),true),unread:mailCount.get(visitor).unread,reward};
       });
     },
-    hasPendingItem(id) {return Boolean(pendingItem.get(id));}
+    hasPendingItem(id) {return Boolean(pendingItem.get(id));},
+    isTemplateItem(id) {return [...defaultTemplates.keys()].some(key=>template(key).items.some(item=>item.id===id));}
   };
 }

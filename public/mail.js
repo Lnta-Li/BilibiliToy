@@ -1,10 +1,11 @@
 import { currencyName } from './inventory-model.js';
 import { openInventory } from './inventory.js';
 import { showReward } from './reward-dialog.js';
-import { showToast } from './toast.js';
+import { showBan } from './account.js';
 
 const number=new Intl.NumberFormat('zh-CN');
 const date=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short'});
+const listTime=new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 const attachIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.7 12.3 5.1-5.1a2 2 0 0 1 2.8 2.8l-6.6 6.6a3.5 3.5 0 0 1-5-5l7.7-7.7a5 5 0 0 1 7 7l-7.4 7.4"/><path d="M18 17v4m-2-2h4"/></svg>';
 
 function element(tag,className,text) {
@@ -29,7 +30,10 @@ function attachmentIcon() {
 async function request(path,body,method='PATCH') {
   const response=await fetch(path,body ? {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : undefined);
   const result=await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error ?? '邮件暂不可用。'),{code:result.code});
+  if (!response.ok) {
+    if (result.code==='PLAYER_BANNED') showBan(result.ban);
+    throw Object.assign(new Error(result.error ?? '邮件暂不可用。'),{code:result.code});
+  }
   return result;
 }
 
@@ -51,10 +55,7 @@ export function startActivity() {
       const result=await request('/api/activity',{},'POST');
       unreadBadge(result.unread);
     } catch (error) {
-      if (error.code==='PLAYER_BANNED') {
-        banned=true;
-        showToast(error.message,{error:true});
-      }
+      if (error.code==='PLAYER_BANNED') banned=true;
     } finally {
       running=false;
     }
@@ -110,14 +111,19 @@ export function openMailbox(target) {
       row.setAttribute('aria-pressed',String(selected===message.id));
       const line=element('span','mail-row-title');
       line.append(element('strong',null,message.subject));
-      if (message.hasAttachments) {
+      if (message.hasAttachments && message.claimedAt===null) {
         const icon=attachmentIcon();
-        icon.title='含附件';
+        icon.title='有未领取附件';
         icon.setAttribute('role','img');
-        icon.setAttribute('aria-label','含附件');
+        icon.setAttribute('aria-label','有未领取附件');
         line.append(icon);
       }
-      row.append(line,element('span','mail-row-state',message.readAt===null ? '未读' : '已读'));
+      const footer=element('span','mail-row-footer');
+      const received=element('time','mail-row-time',listTime.format(message.createdAt));
+      received.dateTime=new Date(message.createdAt).toISOString();
+      received.title='收件时间 '+date.format(message.createdAt);
+      footer.append(element('span','mail-row-state',message.readAt===null ? '未读' : '已读'),received);
+      row.append(line,footer);
       row.addEventListener('click',()=>void read(message.id));
       list.append(row);
       if (message.id===focused) row.focus({preventScroll:true});
@@ -131,7 +137,7 @@ export function openMailbox(target) {
     const time=element('time',null,date.format(message.createdAt));
     time.dateTime=new Date(message.createdAt).toISOString();
     const meta=element('p','mail-meta');
-    meta.append(element('span',null,message.sender==='system' ? '系统' : '管理员'),time);
+    meta.append(element('span',null,message.sender==='system' ? '系统' : '开发者'),time);
     detail.replaceChildren(title,meta,element('div','mail-body',message.body));
     if (!message.hasAttachments) return;
     const attachments=element('section','mail-attachments');

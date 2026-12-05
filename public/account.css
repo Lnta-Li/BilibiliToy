@@ -28,6 +28,7 @@
 .account-dialog #account-status {margin:9px 0 0;color:#ffd3bc;font-size:13px}
 .account-dialog #account-status:empty {display:none}
 .account-dialog #account-password-hint {margin:5px 0 0;font-size:12px}
+#account-ban h2 {color:#ffd3bc}
 .toy-entry {
   position:fixed;inset:0;z-index:100000;display:grid;place-items:center;overflow:auto;
   padding:12px;background:radial-gradient(ellipse at center,#223a42,#081419 65%)
