@@ -119,13 +119,13 @@ async function start({guestMode=false,automatic=false}={}) {
     }
     const response=await request('/api/toy/session',sessionOptions,{key,guestMode});
     if (version!==requestVersion) return;
+    const sessionResult=await response.json().catch(()=>null);
     if (!response.ok) {
-      const result=await response.json().catch(()=>null);
-      if (result?.code==='PLAYER_BANNED'&&result.ban) {
+      if (sessionResult?.code==='PLAYER_BANNED'&&sessionResult.ban) {
         const {showBan}=await import('./account.js');
-        showBan(result.ban);
+        showBan(sessionResult.ban);
       }
-      throw new Error(result?.error ?? '游戏服务器未接受连接，请稍后重试。');
+      throw new Error(sessionResult?.error ?? '游戏服务器未接受连接，请稍后重试。');
     }
     if (appStarted) {
       try {sessionStorage.removeItem(guestStorage);} catch {}
@@ -140,8 +140,8 @@ async function start({guestMode=false,automatic=false}={}) {
     await import('./lobby.js');
     appStarted=true;
     gate.hidden=true;
-    // 进入游戏后自动请求一次官方资料，避免左上角一直显示「B 站玩家」。
-    void showToyProfile();
+    // 首次进入时账户还没有官方昵称或头像，自动请求一次，避免左上角一直显示「B 站玩家」。
+    if (sessionResult?.profileNeeded) void showToyProfile();
   } catch (error) {
     if (version!==requestVersion) return;
     const needsLogin=error?.type==='not_logged_in';

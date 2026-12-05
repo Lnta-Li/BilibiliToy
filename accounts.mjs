@@ -303,6 +303,10 @@ export function createAccounts(db, inventory, now=Date.now) {
         return {status:200,ready:true,guestInherited:true};
       });
     },
+    needsProfile(visitor) {
+      const row=byVisitor.get(visitor);
+      return !row?.name||!row.avatar;
+    },
     identity(visitor) {
       const row=byVisitor.get(visitor);
       return {kind:row.kind,channel:row.channel,name:nameOf(row),avatar:row.avatar};

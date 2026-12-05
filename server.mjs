@@ -254,12 +254,13 @@ createServer(async (req, res) => {
           if (!websiteAuth.permitToy(requestIp(req),guest)) return json(res,429,{error:'当前会话创建次数过多，请稍后重试。'});
           if (priorGuestId) {
             const {status,...result}=accounts.upgradeToyGuest(credentialId,priorGuestId);
-            return json(res,status,result);
+            return json(res,status,{...result,profileNeeded:true});
           }
           accounts.register(id,()=>save.run(id,JSON.stringify(defaults)),guest ? 'guest' : 'registered');
         }
         accounts.markArrival(id);
-        return json(res,200,{ready:true,guestInherited:!guest&&id!==credentialId});
+        return json(res,200,{ready:true,guestInherited:!guest&&id!==credentialId,
+          profileNeeded:!guest&&accounts.needsProfile(id)});
       }
       if (!row) return json(res,401,{error:'Toy 存档会话尚未建立。'});
       req.toyVisitor = {id,state:JSON.parse(row.state)};
