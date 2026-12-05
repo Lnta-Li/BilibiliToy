@@ -383,6 +383,41 @@ $('batch-ban').addEventListener('click',()=>openBan([...selection.values()]));
 $('batch-unban').addEventListener('click',()=>openBan([...selection.values()].map(user=>({...user,bannedAt:1}))));
 $('batch-delete').addEventListener('click',()=>openDelete([...selection.values()]));
 
+$('cleanup-guests').addEventListener('click',async()=>{
+  const dialog=$('cleanup-guests-dialog');
+  const info=$('cleanup-info');
+  const save=$('cleanup-form').querySelector('[type="submit"]');
+  save.disabled=true;
+  info.textContent='正在统计空游客…';
+  setStatus($('cleanup-status'),'');
+  dialog.showModal();
+  try {
+    const {count}=await api('users/cleanup-guests','POST',{confirmed:false});
+    info.textContent=count ? '发现 '+number.format(count)+' 位从未产生进度的游客。' : '没有需要清理的空游客。';
+    save.disabled=!count;
+  } catch (error) {
+    info.textContent='';
+    setStatus($('cleanup-status'),error.message,true);
+  }
+});
+
+$('cleanup-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const save=event.currentTarget.querySelector('[type="submit"]');
+  if (save.disabled) return;
+  save.disabled=true;
+  try {
+    const {removed}=await api('users/cleanup-guests','POST',{confirmed:true});
+    $('cleanup-guests-dialog').close();
+    await load(1);
+    setStatus(status,'已清理 '+number.format(removed)+' 位空游客。');
+  } catch (error) {
+    setStatus($('cleanup-status'),error.message,true);
+  } finally {
+    save.disabled=false;
+  }
+});
+
 banForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const submit=$('ban-submit');

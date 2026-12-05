@@ -290,7 +290,13 @@ createServer(async (req, res) => {
       const {status,token,error,code,ban}=await websiteAuth.authenticate(action,body.value,{
         visitor,previous,ip:requestIp(req),createVisitor:()=>save.run(visitor,JSON.stringify(defaults))
       });
-      if (token) res.setHeader('Set-Cookie',[cookie(req,'outpost_session',token,sessionSeconds),cookie(req,'toy_guest','',0)]);
+      if (token) {
+        const issued=[cookie(req,'outpost_session',token,sessionSeconds)];
+        // 注册会把游客档案升级成正式账户，原游客凭据随之失效；
+        // 登录则保留游客凭据，退出后回到登录前那位游客，避免每次退出都新建空游客。
+        if (action==='register') issued.push(cookie(req,'toy_guest','',0));
+        res.setHeader('Set-Cookie',issued);
+      }
       return json(res,status,error ? {error,code,ban} : {ok:true});
     }
     if (path==='/api/admin/users/settings') {
@@ -327,6 +333,14 @@ createServer(async (req, res) => {
       const body=await readJson(req,65536);
       if (body.error) return json(res,body.status,{error:body.error});
       const {status,...result}=accounts.batch(body.value);
+      return json(res,status,result);
+    }
+    if (path==='/api/admin/users/cleanup-guests') {
+      if (req.method!=='POST') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从后台进行操作。'});
+      const body=await readJson(req,1024);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=accounts.cleanupGuests(defaults,body.value?.confirmed===true);
       return json(res,status,result);
     }
     const accountRoute=/^\/api\/admin\/users\/([a-f0-9]{32})(?:\/(ban|mail))?$/.exec(path);

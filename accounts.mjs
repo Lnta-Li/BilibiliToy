@@ -120,6 +120,15 @@ export function createAccounts(db, inventory, now=Date.now) {
   const findAccountPage=db.prepare(`SELECT * FROM player_accounts ${tabFilter}
     ORDER BY (CASE WHEN kind='guest' THEN first_seen ELSE registered_at END) DESC,public_id LIMIT 50 OFFSET ?`);
   const countAccountPage=db.prepare('SELECT COUNT(*) AS total FROM player_accounts '+tabFilter);
+  const idleGuests=db.prepare(`SELECT a.visitor,a.last_seen,v.state,i.data inventory
+    FROM player_accounts a
+    LEFT JOIN visitors v ON v.id=a.visitor
+    LEFT JOIN player_inventories i ON i.visitor=a.visitor
+    WHERE a.kind='guest' AND a.banned_at IS NULL AND a.play_ms=0
+      AND (a.last_seen IS NULL OR a.last_seen<?)
+      AND NOT EXISTS (SELECT 1 FROM player_mail m WHERE m.recipient=a.visitor
+        AND (m.claimed_at IS NOT NULL OR json_array_length(m.claims)>0))
+      AND NOT EXISTS (SELECT 1 FROM market_listings l WHERE l.visitor=a.visitor)`);
   const broadcastResult=db.prepare('SELECT recipient_count FROM mail_broadcasts WHERE id=?');
   const saveBroadcast=db.prepare('INSERT INTO mail_broadcasts VALUES (?,?)');
   const broadcastMail=db.prepare(`INSERT INTO player_mail
@@ -247,6 +256,29 @@ export function createAccounts(db, inventory, now=Date.now) {
     }
     const starts=now();
     setBan.run(starts,ban.days ? starts+ban.days*dayMs : null,ban.reason,row.visitor);
+  }
+
+  function sameAsDefaultState(state,defaults) {
+    let parsed={};
+    try {parsed=JSON.parse(state ?? '{}');}
+    catch {return false;}
+    for (const key of Object.keys(parsed)) if (!(key in defaults)) return false;
+    for (const [key,value] of Object.entries(defaults)) {
+      const current=parsed[key]===undefined ? value : parsed[key];
+      if (JSON.stringify(current)!==JSON.stringify(value)) return false;
+    }
+    return true;
+  }
+
+  function untouched(row,defaults) {
+    if (!sameAsDefaultState(row.state,defaults)) return false;
+    if (!row.inventory) return true;
+    let data;
+    try {data=JSON.parse(row.inventory);}
+    catch {return false;}
+    return !data.items?.length&&!data.trades?.length
+      &&!Object.keys(data.warehouseUpgrades ?? {}).length
+      &&data.balance===undefined;
   }
 
   function eraseRows(rows) {
@@ -378,6 +410,13 @@ export function createAccounts(db, inventory, now=Date.now) {
         eraseRows([row]);
         return {status:200,id};
       });
+    },
+    cleanupGuests(defaults,confirmed) {
+      const rows=idleGuests.all(now()-10*60*1000).filter(row=>untouched(row,defaults));
+      if (!confirmed) return {status:200,count:rows.length};
+      if (!rows.length) return {status:200,removed:0};
+      transaction(()=>eraseRows(rows));
+      return {status:200,removed:rows.length};
     },
     batch(input) {
       const action=input?.action;

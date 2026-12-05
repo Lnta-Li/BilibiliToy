@@ -33,6 +33,7 @@
         <button type="button" data-mail-template="starter-gear">游客首登邮件</button>
         <button type="button" data-mail-template="welcome">成功注册邮件</button>
         <button type="button" id="broadcast-mail">群发邮件</button>
+        <button type="button" id="cleanup-guests">清理空游客</button>
       </div>
     </div>
     <section class="card" aria-label="用户列表">
@@ -122,6 +123,21 @@
         <div class="card-foot">
           <button type="submit" class="danger">确认删除</button>
           <button type="button" data-close="user-delete" autofocus>取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="user-dialog" id="cleanup-guests-dialog" aria-labelledby="cleanup-title">
+      <form id="cleanup-form">
+        <div class="card-head"><h2 id="cleanup-title">清理空游客</h2></div>
+        <div class="card-body">
+          <p id="cleanup-info"></p>
+          <p class="hint">只清理从未产生进度的游客：没改过大厅设置、没有库存道具与成交、没有领取过邮件、没有在售挂单，且近 10 分钟未活跃。正式账户与有进度的游客不受影响。</p>
+          <p class="status" id="cleanup-status" role="status"></p>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="danger">确认清理</button>
+          <button type="button" data-close="cleanup-guests-dialog" autofocus>取消</button>
         </div>
       </form>
     </dialog>
