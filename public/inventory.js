@@ -1,5 +1,5 @@
 import {gameImage, setGameImage} from './game-assets.js';
-import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,firstFree,gridDragTarget,gridMovePlan,relocate,itemDescription} from './inventory-model.js';
+import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,firstFree,gridDragTarget,gridMovePlan,relocate,itemDescription,defaultItemActions,isBound} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
 import {bindItemMenu,closeItemMenu} from './item-menu.js';
@@ -46,6 +46,12 @@ if (typeof BroadcastChannel==='function') {
     if (!data || !Array.isArray(event.data?.secureAllowed)) return;
     data.secureAllowed=event.data.secureAllowed;
     dragging?.slotChecks.clear();
+  });
+  const actionUpdates=new BroadcastChannel('inventory-item-actions');
+  actionUpdates.addEventListener('message',event=>{
+    if (!data || !event.data?.actions) return;
+    data.itemActions=event.data.actions;
+    closeItemMenu();
   });
 }
 const itemKind=type=>types[type].label;
@@ -447,15 +453,35 @@ function beginTouchPress(event,button,item,showMenu) {
   window.addEventListener('pointerup',state.onEnd);
   window.addEventListener('pointercancel',state.onEnd);
 }
+function showBinding(node,item) {
+  if (!isBound(item)) return;
+  const marker=element('span','inv-bound-mark');
+  const icon=lockIcon(true);
+  marker.title='已绑定，仅可出售给特勤处';
+  marker.setAttribute('role','img');
+  marker.setAttribute('aria-label','已绑定');
+  marker.append(icon);
+  node.append(marker);
+  const label=node.getAttribute('aria-label');
+  if (label) node.setAttribute('aria-label',label+'，已绑定');
+}
+function itemMenuActions(item,expansionManagerOnly=false) {
+  const definition=defs.get(item.item);
+  const enabled=(data.itemActions ?? defaultItemActions)[definition.type];
+  const actions=[
+    ...(definition.type==='expansion' && !item.at.slot ? [{id:'install',run:()=>installExpansionFromMenu(item)}] : []),
+    ...(!wornSlots.includes(item.at.slot)&&wornSlots.some(slot=>slots[slot][1]===definition.type)
+      ? [{id:'equip',run:()=>act({kind:'equip',id:item.id},'已装备。')}] : []),
+    {id:'transfer',run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')},
+    {id:'sell',run:()=>marketView.openWarehouseSale(definition,item)}
+  ];
+  return actions.filter(({id})=>enabled.includes(id)&&(!expansionManagerOnly || id==='sell'))
+    .map(action=>({...action,disabled:pending}));
+}
 function attachItem(button,item) {
   button.dataset.instance=item.id;
-  const expansion=defs.get(item.item).type==='expansion';
-  const equippable=!wornSlots.includes(item.at.slot)&&wornSlots.some(slot=>slots[slot][1]===defs.get(item.item).type);
-  const showMenu=bindItemMenu(button,()=>[
-    ...(expansion ? [{id:'install',label:'安装',disabled:pending,run:()=>installExpansionFromMenu(item)}] : []),
-    ...(equippable ? [{id:'equip',disabled:pending,run:()=>act({kind:'equip',id:item.id},'已装备。')}] : []),
-    {id:'transfer',disabled:pending,run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')}
-  ],{beforeOpen:closeCard});
+  showBinding(button,item);
+  const showMenu=bindItemMenu(button,()=>itemMenuActions(item),{beforeOpen:closeCard});
   button.addEventListener('dragstart',event=>event.preventDefault());
   button.addEventListener('pointerdown',event=>beginTouchPress(event,button,item,showMenu));
   button.addEventListener('contextmenu',event=>{
@@ -493,16 +519,22 @@ function slotAccepts(slot) {
   return valid;
 }
 
-function lockIcon() {
+function lockIcon(filled=false) {
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('class','slot-lock');
   svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-  path.setAttribute('d','M7 10V7a5 5 0 0 1 10 0v3M5.5 10h13A1.5 1.5 0 0 1 20 11.5v8A1.5 1.5 0 0 1 18.5 21h-13A1.5 1.5 0 0 1 4 19.5v-8A1.5 1.5 0 0 1 5.5 10z');
-  path.setAttribute('fill','none');
-  path.setAttribute('stroke','currentColor');
-  path.setAttribute('stroke-width','1.6');
+  if (filled) {
+    path.setAttribute('d','M6.5 10V7a5.5 5.5 0 0 1 11 0v3H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm2.5 0h6V7a3 3 0 0 0-6 0Z');
+    path.setAttribute('fill','currentColor');
+    path.setAttribute('fill-rule','evenodd');
+  } else {
+    svg.setAttribute('class','slot-lock');
+    path.setAttribute('d','M7 10V7a5 5 0 0 1 10 0v3M5.5 10h13A1.5 1.5 0 0 1 20 11.5v8A1.5 1.5 0 0 1 18.5 21h-13A1.5 1.5 0 0 1 4 19.5v-8A1.5 1.5 0 0 1 5.5 10z');
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke','currentColor');
+    path.setAttribute('stroke-width','1.6');
+  }
   svg.append(path);
   return svg;
 }
@@ -697,15 +729,17 @@ function installExpansionFromMenu(item) {
   return slot && item.at.area ? installExpansionItem(item.id,slot) : openExpansionManager();
 }
 
+const filledWarehouseSymbols={
+  main:'M2 9.5 12 3l10 6.5V21h-4v-9H6v9H2Zm6 4.5h8v2H8Zm0 4h8v3H8Z',
+  weapons:'M2 5h20v6h-7l-2 5H9l-2 4H2l3-9H2Zm8 6-.7 3h2.2l1.2-3Z',
+  equipment:'M8 3l2 5h4l2-5 4 2v5l-2 3v8H6v-8l-2-3V5Zm1 11v4h6v-4Z',
+  ammo:'M4 8l3-5 3 5v13H4Zm10 0 3-5 3 5v13h-6ZM4 16h6v2H4Zm10 0h6v2h-6Z',
+  medical:'M7 4h10v4h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3Zm2 2v2h6V6Zm2 5v2H9v2h2v2h2v-2h2v-2h-2v-2Z',
+  keys:'M8 3a5 5 0 0 1 4.5 7.2l2 2 2-2 2 2-2 2 1.3 1.3 2-2 2.2 2.2-2 2 1.2 1.2-2.3 2.3-8.6-8.6A5 5 0 1 1 8 3Zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
+  collectibles:'M12 2 21 8l-9 5-9-5ZM3 10l8 5v7l-8-5Zm18 0v7l-8 5v-7Z',
+  expansion:'M2 5h20v5H2Zm2 7h16v9H4Zm5 2v2h6v-2Z'
+};
 const warehouseSymbols={
-  main:'M3 10l9-6 9 6v10H3z M8 20v-8h8v8 M8 16h8',
-  weapons:'M3 6h18v5h-7l-2 4H9l-2 5H3l3-9H3z M8 11h6',
-  equipment:'M8 3l2 5h4l2-5 4 2v5l-2 3v8H6v-8l-2-3V5z M9 14h6v4H9z',
-  ammo:'M5 7l2-4 2 4v13H5z M15 7l2-4 2 4v13h-4z M5 15h4m6 0h4',
-  medical:'M3 8h18v12H3z M8 8V5h8v3 M12 11v6m-3-3h6',
-  keys:'M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M11 11l9 9m-4-4 3-3m-5 1 2-2',
-  collectibles:'M12 2l8 6v8l-8 6-8-6V8z M4 8l8 5 8-5m-8 5v9',
-  expansion:'M3 6h18v4H3z M5 10v10h14V10 M10 14h4',
   sort:'M3 5h11M3 10h8M3 15h5M18 6v12m-4-4 4 4 4-4',
   settings:'M10 3h4l.8 2.7 2 .9 2.5-1.3 2 3.4-1.9 2v2.6l1.9 2-2 3.4-2.5-1.3-2 .9L14 21h-4l-.8-2.7-2-.9-2.5 1.3-2-3.4 1.9-2v-2.6l-1.9-2 2-3.4 2.5 1.3 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
@@ -722,7 +756,12 @@ function warehouseIcon(name) {
   svg.setAttribute('viewBox','0 0 24 24');
   svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d',warehouseSymbols[name]);
+  const filled=filledWarehouseSymbols[name];
+  path.setAttribute('d',filled ?? warehouseSymbols[name]);
+  if (filled) {
+    svg.setAttribute('class','inv-warehouse-symbol');
+    path.setAttribute('fill-rule','evenodd');
+  }
   svg.append(path);
   return svg;
 }
@@ -795,6 +834,10 @@ function expansionCard(unit,definition) {
   meta.append(element('span','',columns+'×'+rows),money);
   details.append(title,meta);
   card.append(art,details);
+  showBinding(art,unit);
+  card.tabIndex=0;
+  card.setAttribute('aria-label',definition.name+(isBound(unit) ? '，已绑定' : ''));
+  bindItemMenu(card,()=>itemMenuActions(unit,true));
   return card;
 }
 
@@ -1224,7 +1267,11 @@ function openCard(item,anchor) {
   const icon=qualityIcon(definition,14);
   if (icon) head.append(icon);
   const heading=element('div','depot-detail-heading');
-  heading.append(element('h2','depot-detail-title',definition.name),element('span','depot-detail-type',itemKind(definition.type)));
+  const title=element('h2','depot-detail-title',definition.name);
+  title.title=definition.name;
+  const type=element('span','depot-detail-type',itemKind(definition.type));
+  heading.append(title);
+  if (!TOUCH_DRAG_ENABLED) heading.append(type);
   head.append(heading);
   const close=element('button','depot-detail-close','×');
   close.type='button';
@@ -1232,6 +1279,7 @@ function openCard(item,anchor) {
   close.addEventListener('click',()=>{ closeCard(); anchor.focus({preventScroll:true}); });
   head.append(close);
   const media=element('div','depot-detail-media');
+  if (TOUCH_DRAG_ENABLED) media.append(type);
   if (definition.image) {
     const image=new Image();
     setGameImage(image, definition.image, 'item:' + definition.id);
@@ -1239,6 +1287,7 @@ function openCard(item,anchor) {
     image.draggable=false;
     media.append(image);
   } else media.append(element('span','inv-symbol',itemKind(definition.type)));
+  const meta=element('div','depot-detail-meta');
   if (definition.value>0) {
     const value=element('div','depot-detail-value');
     const coin=new Image();
@@ -1248,11 +1297,12 @@ function openCard(item,anchor) {
     coin.height=14;
     coin.draggable=false;
     value.append(coin,element('span',null,formatter.format(definition.value)));
-    media.append(value);
+    meta.append(value);
   }
   if (definition.source?.weight!=null) {
-    media.append(element('div','depot-detail-weight',definition.source.weight+' kg'));
+    meta.append(element('div','depot-detail-weight',definition.source.weight+' kg'));
   }
+  if (meta.childElementCount) media.append(meta);
   const body=element('div','depot-detail-body');
   body.append(element('p','depot-detail-description',itemDescription(definition)));
   const content=cardContent(definition);

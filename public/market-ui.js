@@ -1,4 +1,4 @@
-import {types,isStorageArea,isWarehouseItem,marketOrderLimit,currencyName} from './inventory-model.js';
+import {types,isStorageArea,isWarehouseItem,marketOrderLimit,currencyName,isBound} from './inventory-model.js';
 import {showToast} from './toast.js';
 import {setGameImage} from './game-assets.js';
 
@@ -98,7 +98,8 @@ export function createMarketView({inventory,applyInventory,decorate}) {
   let active;
   let loadFailed=false;
   let cancelling=false;
-  const stockFor=item=>inventory()?.state.items.filter(entry=>entry.item===item.id&&isStorageArea(entry.at.area)).length ?? 0;
+  const stockFor=(item,id)=>inventory().state.items.filter(entry=>entry.item===item.id&&isStorageArea(entry.at.area)
+    && !isBound(entry) && (id==null || entry.id===id)).length;
 
   category.add(new Option('全部类型',''));
   for (const [key,type] of Object.entries(types)) {
@@ -113,12 +114,13 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     for (const kind of ['buy','sell']) {
       const column=element('section','market-history-column');
       column.append(element('h3','',kind==='buy' ? '购买记录' : '出售记录'));
-      const entries=trades.filter(trade=>trade.kind===kind);
+      const entries=trades.filter(trade=>trade.kind===kind || (kind==='sell'&&trade.kind==='agencySell'));
       more ||= entries.length>limit;
       for (const record of entries.slice(0,limit)) {
         const row=element('article','market-history-row');
         const details=element('div','market-history-details');
-        details.append(element('strong','',record.name),element('small','',dates.format(record.time)+' · '+format(record.quantity)+' 件'));
+        details.append(element('strong','',record.name),element('small','',dates.format(record.time)+' · '+format(record.quantity)+' 件'
+          +(record.kind==='agencySell' ? ' · 特勤处' : '')));
         row.append(image(record),details,money(record.total,'market-price'));
         column.append(row);
       }
@@ -128,11 +130,13 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     return more;
   }
 
-  function card(item,owned,summary) {
+  function card(item,owned,summary,bound=false) {
     const action=mode;
     const button=element('button','market-card');
     button.type='button';
-    button.title=item.name;
+    button.disabled=bound;
+    button.classList.toggle('is-bound',bound);
+    button.title=bound ? item.name+' · 已绑定，仅可出售给特勤处' : item.name;
     const art=element('div','market-art');
     decorate(art,item);
     art.append(image(item));
@@ -142,12 +146,12 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     // 手机端横向卡片需要名称在信息区里；桌面端隐藏这一份，用浮在图标上的那份
     details.append(element('strong','market-item-name market-item-name--inline',item.name));
     const meta=element('div','market-card-meta');
-    meta.append(element('span','',action==='buy' ? types[item.type].label : '库存 '+format(owned)));
+    meta.append(element('span','',action==='buy' ? types[item.type].label : (bound?'已绑定 ':'可上架 ')+format(owned)));
     const price=summary.ask;
     meta.append(price==null ? element('span','market-price','暂无在售') : money(price,'market-price'));
     details.append(meta);
     button.append(art,details);
-    button.addEventListener('click',()=>openOrder(action,item));
+    if (!bound) button.addEventListener('click',()=>openOrder(action,item));
     return button;
   }
 
@@ -196,13 +200,16 @@ export function createMarketView({inventory,applyInventory,decorate}) {
       return;
     }
     const owned=new Map();
+    const bound=new Map();
     for (const entry of inventory().state.items) {
-      if (isStorageArea(entry.at.area)) owned.set(entry.item,(owned.get(entry.item) ?? 0)+1);
+      if (!isStorageArea(entry.at.area)) continue;
+      const counts=isBound(entry) ? bound : owned;
+      counts.set(entry.item,(counts.get(entry.item) ?? 0)+1);
     }
     const term=search.value.trim().toLocaleLowerCase();
     const type=category.value;
     const entries=inventory().definitions.filter(item=>Object.hasOwn(prices,item.id)
-      && (mode==='buy' || owned.has(item.id)) && (!type || type===item.type)
+      && (mode==='buy' || owned.has(item.id) || bound.has(item.id)) && (!type || type===item.type)
       && [item.name,item.source?.shortName,item.source?.category,item.source?.caliber].some(name=>String(name ?? '').toLowerCase().includes(term)));
     if (sort.value!=='default') {
       const price=item=>prices[item.id].ask;
@@ -213,8 +220,12 @@ export function createMarketView({inventory,applyInventory,decorate}) {
       });
     }
     const target=$('market-catalog');
-    target.replaceChildren(...entries.slice(0,limit).map(item=>card(item,owned.get(item.id),prices[item.id])));
-    hasMore=entries.length>limit;
+    const rows=entries.flatMap(item=>[
+      ...(mode==='buy'||owned.has(item.id) ? [{item,count:owned.get(item.id),bound:false}] : []),
+      ...(mode==='sell'&&bound.has(item.id) ? [{item,count:bound.get(item.id),bound:true}] : [])
+    ]);
+    target.replaceChildren(...rows.slice(0,limit).map(row=>card(row.item,row.count,prices[row.item.id],row.bound)));
+    hasMore=rows.length>limit;
     sentinel.hidden=!hasMore;
     if (!entries.length) {
       const text=!expires ? (loadFailed ? '无法加载物品。' : '正在读取行情…') : mode==='sell' && !owned.size ? '仓库中暂无可上架的物品' : '没有符合条件的物品';
@@ -308,6 +319,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
         const range=band.max>band.min ? format(band.min)+'–'+format(band.max) : format(band.min);
         column.setAttribute('aria-label',range+' '+currencyName+'，在售 '+format(band.quantity)+' 件');
         column.dataset.price=band.min;
+        column.classList.toggle('is-active',band.active);
         if (pick) {
           column.disabled=band.max<band.min;
           column.setAttribute('aria-pressed',String(band.active));
@@ -323,39 +335,67 @@ export function createMarketView({inventory,applyInventory,decorate}) {
 
   function renderOrder(order,notice='') {
     if (active!==order || !dialog.open) return;
-    const {item,kind,quote}=order;
+    const {item,kind,quote,id}=order;
     const buying=kind==='buy';
+    const agency=kind==='agency';
     const {state:{balance},listings=[],listingLimit=5}=inventory();
-    const full=!buying&&listings.length>=listingLimit&&!listings.some(entry=>entry.item===item.id);
-    const maximum=Math.min(marketOrderLimit,buying ? quote.stock : stockFor(item));
+    const unit=id && inventory().state.items.find(entry=>entry.id===id);
+    const hasContents=unit?.at.slot && inventory().state.items.some(entry=>entry.at.area===unit.at.slot);
+    const full=!buying&&!agency&&listings.length>=listingLimit&&!listings.some(entry=>entry.item===item.id);
+    const maximum=Math.min(marketOrderLimit,agency ? Number(!!unit&&!hasContents) : buying ? quote.stock : stockFor(item,id));
     const layout=element('div','market-order-layout');
     const chart=element('section','market-chart');
     const chartTitle=element('header','market-chart-title');
-    chartTitle.append(element('h3','','当前在售'),quote.ask==null ? element('span','','暂无报价') : money(quote.ask,'','最低价'));
+    chartTitle.append(element('h3','','当前在售'),quote?.ask==null
+      ? element('span','',quote || order.quoteFailed ? '暂无报价' : '正在读取行情…')
+      : money(quote.ask,'','最低价'));
     const graph=element('div',buying?'market-chart-bars':'market-chart-bars is-selling');
     graph.setAttribute('aria-label','各价位的在售数量');
     chart.append(chartTitle,graph);
-    const side=element('section','market-order-side');
-    const art=element('div','market-art');
+    const form=element('form','market-order-side');
+    const scroll=element('div','market-order-scroll');
+    const art=element('div','market-art market-order-art');
     decorate(art,item);
-    art.append(image(item));
-    const itemTitle=element('h3','',item.name);
-    const itemNote=element('p','market-order-note');
-    itemNote.append(money(quote.referenceValue,'',types[item.type].label+' · 参考估值'));
-    const form=element('form','market-order-form');
+    const itemTitle=element('h3','market-order-item-name',item.name);
+    itemTitle.title=item.name;
+    const appraisal=element('p','market-order-appraisal');
+    appraisal.append(money(agency ? item.value : quote.referenceValue,'',types[item.type].label+' · 参考估值'));
+    art.append(itemTitle,image(item),appraisal);
+    const fields=element('div','market-order-fields');
     const price=element('input','');
-    const paint=chartPainter(graph,buying ? null : value=>{
+    const paint=quote && chartPainter(graph,buying || agency ? null : value=>{
       price.value=value;
       update();
     });
-    if (!buying) {
+    const suggestedPrice=quote && Math.max(quote.bounds.min,Math.min(quote.bounds.max,quote.ask ?? quote.referenceValue));
+    if (id) {
+      const destinations=element('div','market-sale-destinations');
+      const choices=[['sell','上架交易行'],['agency','出售给特勤处']];
+      for (const [destination,label] of choices) {
+        const button=element('button','',label);
+        button.type='button';
+        button.setAttribute('aria-pressed',String(kind===destination));
+        button.disabled=destination==='sell' && (!quote || !stockFor(item,id));
+        if (button.disabled) button.title=unit && isBound(unit) ? '绑定物品仅可出售给特勤处' : '物品须在仓库且可交易';
+        button.addEventListener('click',()=>{
+          if (order.busy || order.kind===destination) return;
+          order.kind=destination;
+          order.scrollTop=scroll.scrollTop;
+          renderOrder(order);
+          $('market-confirm-content').querySelector('.market-sale-destinations button[aria-pressed="true"]')?.focus({preventScroll:true});
+        });
+        destinations.append(button);
+      }
+      fields.append(destinations);
+    }
+    if (!buying&&!agency) {
       price.id='market-order-price';
       price.type='number';
       price.min=quote.bounds.min;
       price.max=quote.bounds.max;
       price.step=1;
       price.required=true;
-      price.value=order.price ?? Math.max(quote.bounds.min,Math.min(quote.bounds.max,quote.ask ?? quote.referenceValue));
+      price.value=order.price ?? suggestedPrice;
       const priceRow=element('div','market-quantity');
       const priceLabel=element('label','','出售单价');
       priceLabel.htmlFor=price.id;
@@ -379,7 +419,12 @@ export function createMarketView({inventory,applyInventory,decorate}) {
       });
       priceControls.append(decrease,price,increase);
       priceRow.append(priceLabel,priceControls);
-      form.append(priceRow);
+      fields.append(priceRow);
+    }
+    if (agency) {
+      const priceRow=element('div','market-quantity');
+      priceRow.append(element('span','','固定单价'),money(item.value,'market-price'));
+      fields.append(priceRow);
     }
     const quantity=element('input','');
     quantity.id='market-order-quantity';
@@ -403,38 +448,43 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     more.addEventListener('click',()=>{quantity.stepUp(); update();});
     control.append(less,quantity,more);
     quantityRow.append(label,control);
+    fields.append(quantityRow);
+    if (buying || (agency && hasContents)) {
+      const note=element('p','market-order-note');
+      if (buying) note.append(money(balance,'','余额'));
+      else note.textContent='请先清空容器里的物品。';
+      fields.append(note);
+    }
+    const footer=element('div','market-order-footer');
     const summary=element('div','market-order-total');
-    const average=element('p','market-order-note');
-    const confirm=element('button','market-confirm',buying ? '确认购买' : '确认上架');
+    const confirm=element('button','market-confirm',buying ? '确认购买' : agency ? '确认出售' : '确认上架');
     confirm.type='submit';
-    form.append(quantityRow,average,summary,confirm);
-    side.append(art,itemTitle,itemNote,form);
-    layout.append(chart,side);
+    footer.append(summary,confirm);
+    scroll.append(art,fields);
+    form.append(scroll,footer);
+    layout.append(chart,form);
     $('market-confirm-content').replaceChildren(layout);
+    scroll.scrollTop=order.scrollTop ?? 0;
     let previousWarning='';
     function update() {
       const count=quantity.valueAsNumber;
       const valid=Number.isInteger(count)&&count>=1&&count<=maximum;
       order.quantity=valid ? count : 1;
       const cost=valid && buying ? purchaseCost(quote.tiers,count) : null;
-      const validPrice=buying || price.validity.valid;
-      const total=valid && validPrice ? (buying ? cost.total : price.valueAsNumber*count) : null;
-      if (!buying) order.price=price.value;
+      const validPrice=buying || agency || price.validity.valid;
+      const total=valid && validPrice ? (buying ? cost.total : (agency ? item.value : price.valueAsNumber)*count) : null;
+      if (!buying&&!agency) order.price=price.value;
       order.total=total;
       const short=buying && total!=null && total>balance;
       less.disabled=!maximum || count<=1;
       more.disabled=!maximum || count>=maximum;
       confirm.disabled=order.busy || total==null || short || full;
-      paint(fivePriceBands(quote.tiers,quote.referenceValue,buying ? null : price.valueAsNumber,cost?.parts));
-      if (buying) {
-        average.replaceChildren(money(balance,'','余额'));
-      } else {
-        average.textContent='上架后按成交数量到账';
-      }
-      const totalLabel=buying ? '支付' : '挂单总价';
+      const chartPrice=buying ? null : agency ? Number(order.price ?? suggestedPrice) : price.valueAsNumber;
+      if (paint) paint(fivePriceBands(quote.tiers,quote.referenceValue,chartPrice,cost?.parts));
+      const totalLabel=buying ? '支付' : agency ? '立即到账' : '挂单总价';
       summary.replaceChildren(total==null ? totalLabel+' —' : money(total,'',totalLabel));
       const warning=short ? currencyName+'不足。' : full ? '五个上架格均已占用。'
-        : !maximum ? (buying ? '暂无在售。' : '仓库中已无可售物品。') : '';
+        : !maximum&&!agency ? (buying ? '暂无在售。' : '仓库中已无可售物品。') : '';
       if (warning && warning!==previousWarning) showToast(warning,{error:true});
       previousWarning=warning;
     }
@@ -448,24 +498,47 @@ export function createMarketView({inventory,applyInventory,decorate}) {
         const result=await request('/api/inventory',{
           method:'PATCH',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
-            kind:buying?'marketBuy':'marketSell',item:item.id,revision:inventory().state.revision,quantity:order.quantity,
-            ...(buying ? {total:order.total} : {price:price.valueAsNumber})
+            kind:buying?'marketBuy':agency?'agencySell':'marketSell',item:item.id,id,
+            revision:inventory().state.revision,quantity:order.quantity,
+            ...(buying ? {total:order.total} : agency ? {} : {price:price.valueAsNumber})
           })
         });
         applyInventory(result);
         if (active===order) dialog.close();
-        showToast(buying ? '购买成功，物品已放入仓库。' : '已上架，成交后自动到账。');
+        showToast(buying ? '购买成功，物品已放入仓库。' : agency ? '已出售给特勤处，款项已到账。' : '已上架，成交后自动到账。');
         render();
-        void refresh();
+        if (!agency) void refresh();
       } catch(error) {
         if (error.result?.state) applyInventory(error.result);
         if (error.result?.quote) order.quote=error.result.quote;
         order.busy=false;
+        order.scrollTop=scroll.scrollTop;
         renderOrder(order,error.message||'交易失败，请重试。');
       }
     });
     update();
     if (notice) showToast(notice,{error:true});
+  }
+
+  function openWarehouseSale(item,unit) {
+    const order={kind:'agency',item,id:unit.id,quantity:1,busy:false};
+    active=order;
+    $('market-dialog-title').textContent='出售物品';
+    if (!dialog.open) dialog.showModal();
+    renderOrder(order);
+    request('/api/market?item='+encodeURIComponent(item.id)).then(({quote})=>{
+      order.quote=quote;
+      if (active===order && !order.busy) {
+        order.scrollTop=$('market-confirm-content').querySelector('.market-order-scroll')?.scrollTop;
+        renderOrder(order);
+      }
+    }).catch(error=>{
+      if (active===order && !order.busy) {
+        order.quoteFailed=true;
+        order.scrollTop=$('market-confirm-content').querySelector('.market-order-scroll')?.scrollTop;
+        renderOrder(order,error.message||'行情读取失败。');
+      }
+    });
   }
 
   async function openOrder(kind,item) {
@@ -530,6 +603,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
 
   return {
     render,
+    openWarehouseSale,
     browseCategory(type) {
       search.value='';
       category.value=type;

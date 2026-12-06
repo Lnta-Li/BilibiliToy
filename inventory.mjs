@@ -6,7 +6,8 @@ import {
   defaultWarehouses, storageWarehouses, inventoryGrid, warehouseUpgradeRows, warehouseMaxRows,
   canPlaceInArea, containerBlocks, transferTypes,
   defaultQualityColors, defaultContainerGap, defaultItemGap, defaultMobileItemGap, defaultItemHover, defaultTransferRules,
-  marketOrderLimit, currencyName, isWeapon, relocate, validInventory, warehouseSortSettings
+  marketOrderLimit, currencyName, isWeapon, relocate, validInventory, warehouseSortSettings,
+  defaultItemActions, isBound
 } from './public/inventory-model.js';
 import {createOrderBook,listingLimit,marketCatalog,priceBounds} from './market.mjs';
 import {createInventoryActions} from './inventory-actions.mjs';
@@ -299,6 +300,9 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
     if (!stored) return defaultTransferRules;
     return {...stored,priorities:{...defaultTransferRules.priorities,...stored.priorities}};
   };
+  const itemActions=()=>({
+    ...defaultItemActions,...JSON.parse(readSetting.get('item-actions')?.data ?? '{}')
+  });
   const style=()=>({colors:colors(),containerGap:containerGap(),itemGap:itemGap(),mobileItemGap:mobileItemGap(),itemHover:itemHover()});
   const defList=db.prepare('SELECT data FROM item_definitions ORDER BY rowid');
   const addDef=db.prepare('INSERT OR IGNORE INTO item_definitions VALUES (?,?)');
@@ -375,7 +379,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
   function payload(state,visitor) {
     const items=definitions();
     const warehouses=storageWarehouses(state.items,new Map(items.map(item=>[item.id,item])));
-    return {definitions:items,state,warehouses,expansionSlots:unlockedExpansionSlots(state),listings:book.listings(visitor),listingLimit,secureAllowed:transferRules().secureAllowed,...style(),
+    return {definitions:items,state,warehouses,expansionSlots:unlockedExpansionSlots(state),listings:book.listings(visitor),listingLimit,secureAllowed:transferRules().secureAllowed,itemActions:itemActions(),...style(),
       carried:state.items.filter(item=>wornSlots.includes(item.at.slot)||carriedAreas.includes(item.at.area))};
   }
   const sellStep=()=>JSON.parse(readSetting.get('market-sell-step')?.data ?? '5');
@@ -427,7 +431,8 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       if (!Number.isSafeInteger(price) || price<min || price>max) throw new Error('单价应在 '+min+'–'+max+' '+currencyName+'之间。');
       const listings=book.listings(visitor);
       if (listings.length>=listingLimit&&!listings.some(row=>row.item===item.id)) throw new Error('五个上架格均已占用。');
-      const units=state.items.filter(unit=>unit.item===item.id&&isStorageArea(unit.at.area)).slice(0,quantity);
+      const units=state.items.filter(unit=>unit.item===item.id&&isStorageArea(unit.at.area)&&!isBound(unit)
+        && (action.id==null || unit.id===action.id)).slice(0,quantity);
       if (units.length<quantity) throw new Error('仓库内的可售数量不足。');
       const listed=new Set(units.map(unit=>unit.id));
       state.items=state.items.filter(unit=>!listed.has(unit.id));
@@ -436,7 +441,8 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
     const result=book.plan(item,quantity);
     if (result.quantity!==quantity || action.total!==result.total) return {quote:book.quote(item,sellStep())};
     if (state.balance<result.total) throw new Error(currencyName+'不足。');
-    state.items=putAway(state,defs,result.fills.flatMap(fill=>fill.units ?? Array.from({length:fill.count},()=>({id:randomUUID(),item:item.id}))));
+    const purchased=result.fills.flatMap(fill=>fill.units ?? Array.from({length:fill.count},()=>({id:randomUUID(),item:item.id})));
+    state.items=putAway(state,defs,purchased.map(unit=>({...unit,bound:true})));
     state.balance-=result.total;
     record(state,'buy',item,quantity,result.total,now());
     return ()=>{
@@ -445,6 +451,20 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       accounts.delete(visitor);
       for (const [owner,seller] of accounts) store.run(owner,JSON.stringify({...seller,revision:seller.revision+1}));
     };
+  }
+  function sellToAgency(state,defs,id) {
+    const unit=state.items.find(entry=>entry.id===id);
+    if (!unit) throw new Error('该物品已不在库存中。');
+    const item=defs.get(unit.item);
+    if (!itemActions()[item.type].includes('sell')) throw new Error('该类型物品的仓库出售动作已关闭。');
+    if (unit.at.slot && state.items.some(entry=>entry.at.area===unit.at.slot)) {
+      throw new Error('请先清空容器里的物品。');
+    }
+    const balance=state.balance+item.value;
+    if (!Number.isSafeInteger(balance)) throw new Error('出售后余额会超出上限。');
+    state.items=state.items.filter(entry=>entry!==unit);
+    state.balance=balance;
+    record(state,'agencySell',item,1,item.value,now());
   }
   return {
     definitions,
@@ -508,7 +528,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       if (items.length) {
         const defs=index();
         if (items.some(item=>!defs.has(item.id))) return {error:'附件中的物品已下架，请联系管理员。'};
-        const units=items.flatMap(item=>Array.from({length:item.quantity},()=>({id:randomUUID(),item:item.id})));
+        const units=items.flatMap(item=>Array.from({length:item.quantity},()=>({id:randomUUID(),item:item.id,bound:true})));
         try {
           state.items=putAway(state,defs,units);
         } catch (error) {
@@ -531,6 +551,17 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       return {revision:row ? JSON.parse(row.data).revision : 0,listings:book.listings(visitor),listingLimit};
     },
     marketSettings() {return {stepPercent:sellStep()};},
+    itemActionSettings() {return {actions:itemActions()};},
+    saveItemActionSettings(input) {
+      const actions=input?.actions;
+      if (!actions || Object.keys(actions).length!==transferTypes.length || transferTypes.some(type=>{
+        const entries=actions[type];
+        return !Array.isArray(entries) || new Set(entries).size!==entries.length
+          || entries.some(id=>!defaultItemActions[type].includes(id));
+      })) return {status:400,error:'请为每种物品类型提供有效的右键菜单动作。'};
+      writeSetting.run('item-actions',JSON.stringify(actions));
+      return {status:200,actions};
+    },
     saveMarketSettings(input) {
       const step=input?.stepPercent;
       if (!Number.isInteger(step)||step<1||step>50) return {status:400,error:'单价步进应为 1–50% 的整数。'};
@@ -636,6 +667,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
             if (!at) throw new Error('目标仓库没有足够空间。');
             relocate(state.items,defs,{id:item.id,...at},rules.secureAllowed,{getGrid,warehouses});
           }
+          else if (action.kind==='agencySell') sellToAgency(state,defs,action.id);
           else if (['marketBuy','marketSell','marketCancel'].includes(action.kind)) marketTrade=marketAction(visitor,state,defs,action);
           else throw new Error('无效的库存操作。');
         } catch(error) {return {status:400,error:error.message};}

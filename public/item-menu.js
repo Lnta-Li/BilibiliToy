@@ -1,6 +1,6 @@
-let openMenu;
+import {itemActionLabels} from './inventory-model.js';
 
-export const itemActionLabels={equip:'装备',transfer:'转移'};
+let openMenu;
 
 export function closeItemMenu(restoreFocus=false) {
   if (!openMenu) return;
@@ -38,7 +38,7 @@ export function bindItemMenu(anchor,actionsFor,{beforeOpen}={}) {
       return button;
     }).filter(button=>!button.disabled);
     menu.tabIndex=-1;
-    document.body.append(menu);
+    (anchor.closest('dialog[open]') ?? document.body).append(menu);
     menu.style.left=Math.max(4,Math.min(x,window.innerWidth-menu.offsetWidth-4))+'px';
     menu.style.top=Math.max(4,Math.min(y,window.innerHeight-menu.offsetHeight-4))+'px';
     anchor.setAttribute('aria-expanded','true');

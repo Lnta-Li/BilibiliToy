@@ -61,6 +61,14 @@ export const slots = {
   rig:['胸挂','rig'], backpack:['背包','backpack'], secure:['安全箱','secure'],
 };
 export const wornSlots = ['helmet','armor','primary','secondary','sidearm','melee','rig','backpack','secure'];
+export const itemActionLabels={install:'安装',equip:'装备',transfer:'转移',sell:'出售'};
+export const defaultItemActions=Object.fromEntries(Object.keys(types).map(type=>[type,[
+  ...(type==='expansion' ? ['install'] : []),
+  ...(wornSlots.some(slot=>slots[slot][1]===type) ? ['equip'] : []),
+  'transfer','sell'
+]]));
+// Existing stock has no instance-level acquisition source. Gameplay loot must explicitly set bound:false.
+export const isBound=unit=>unit.bound!==false;
 export const carriedAreas = ['rig','pockets','backpack','secure'];
 export const isWarehouseItem = type => type==='warehouse';
 export const mainWarehouse='main';

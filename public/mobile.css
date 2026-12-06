@@ -32,7 +32,7 @@ html[data-device="mobile"] :is(
   .game-screen, .settings-layout, .settings-sort-order, .roster-copy,
   .inv-equip-list, .inv-containers, .inv-compartment-body, .inv-warehouse-tabs,
   .inv-expansion-list, .depot-detail, .market-results, .market-listings,
-  .market-confirm-content, .mail-list, .mail-detail, .reward-dialog,
+  .market-order-scroll, .mail-list, .mail-detail, .reward-dialog,
   .reward-items, .account-dialog, .toy-entry, textarea
 ),
 html[data-device="mobile"] #panel-content {
@@ -537,14 +537,21 @@ html[data-device="mobile"] .depot-detail {
   z-index: 130;
   width: min(260px, calc(100% - 8px));
   max-height: min(300px, calc(100% - 8px));
+  font-size: 11px;
 }
-html[data-device="mobile"] .depot-detail-head { position: sticky; top: 0; z-index: 1; }
-html[data-device="mobile"] .depot-detail-media { min-height: 94px; padding-block: 16px; }
-html[data-device="mobile"] .depot-detail-media > img { max-height: 84px; }
-html[data-device="mobile"] .depot-detail-title { font-size: 13.5px; }
-html[data-device="mobile"] .depot-detail-close { width: 30px; height: 30px; font-size: 16px; }
-html[data-device="mobile"] .depot-detail-section { font-size: 12px; }
-html[data-device="mobile"] .depot-detail-row { font-size: 12px; }
+html[data-device="mobile"] .depot-detail-head { position: sticky; top: 0; z-index: 1; gap: 5px; padding: 4px 7px; }
+html[data-device="mobile"] .depot-detail-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+html[data-device="mobile"] .depot-detail-close { width: 24px; height: 24px; font-size: 14px; }
+html[data-device="mobile"] .depot-detail-media { min-height: 82px; padding: 12px 8px 14px; }
+html[data-device="mobile"] .depot-detail-media > img { max-height: 56px; }
+html[data-device="mobile"] .depot-detail-media > .depot-detail-type { position: absolute; top: 4px; left: 6px; font-size: 10px; }
+html[data-device="mobile"] .depot-detail-meta { position: absolute; right: 5px; bottom: 4px; display: flex; gap: 4px; }
+html[data-device="mobile"] .depot-detail-meta > div { position: static; font-size: 10px; }
+html[data-device="mobile"] .depot-detail-value img { width: 11px; height: 11px; }
+html[data-device="mobile"] .depot-detail-description { padding: 5px 8px 6px; line-height: 1.4; }
+html[data-device="mobile"] .depot-detail-section { padding: 4px 8px; font-size: 11px; }
+html[data-device="mobile"] .depot-detail-facts { padding: 2px 8px 5px; }
+html[data-device="mobile"] .depot-detail-row { gap: 6px; padding: 3px 0; font-size: 11px; }
 html[data-device="mobile"] .item-action-menu { min-width: 150px; font-size: 13px; }
 html[data-device="mobile"] .item-action-menu button { min-height: 40px; }
 
@@ -740,54 +747,45 @@ html[data-device="mobile"] .market-dialog {
   width: min(1080px, calc(100% - 2 * var(--m-dialog-side)));
   height: min(545px, var(--m-dialog-height));
   border-radius: 10px;
-}
-html[data-device="mobile"] .market-dialog > header { padding: 6px 10px; }
-html[data-device="mobile"] .market-dialog > header h2 { font-size: 16px; }
-html[data-device="mobile"] .market-confirm-content { padding: 8px; }
-html[data-device="mobile"] .market-order-layout {
-  grid-template-columns: minmax(0, 1.5fr) minmax(min(200px, 45%), 1fr);
-  gap: 8px;
-}
-html[data-device="mobile"] .market-chart { padding: 8px; }
-html[data-device="mobile"] .market-chart-bars {
-  flex-basis: 160px;
-  grid-template-columns: repeat(5, minmax(40px, 1fr));
-  padding-top: 22px;
-}
-html[data-device="mobile"] .market-order-side {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-content: start;
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 8px;
-}
-html[data-device="mobile"] .market-order-side .market-art {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  height: 64px;
-  margin: 0;
-}
-html[data-device="mobile"] .market-order-side h3 { grid-column: 2; grid-row: 1; align-self: end; font-size: 14px; }
-html[data-device="mobile"] .market-order-side > .market-order-note {
-  grid-column: 2;
-  grid-row: 2;
-  margin: 0;
   font-size: 12px;
 }
-html[data-device="mobile"] .market-order-side .market-order-form {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  margin-top: 8px;
+html[data-device="mobile"] .market-dialog > header { padding: 4px 8px; }
+html[data-device="mobile"] .market-dialog > header h2 { font-size: 14px; }
+html[data-device="mobile"] .market-dialog > header button { width: 28px; min-height: 28px; font-size: 14px; }
+html[data-device="mobile"] .market-confirm-content { padding: 6px; }
+html[data-device="mobile"] .market-order-layout {
+  grid-template-columns: minmax(0, 1.5fr) minmax(min(200px, 45%), 1fr);
+  gap: 6px;
 }
-html[data-device="mobile"] .market-dialog .market-confirm {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  min-height: 42px;
-  font-size: 14px;
-  box-shadow: 0 -8px 18px #0b1218cc;
+html[data-device="mobile"] .market-chart { padding: 6px; }
+html[data-device="mobile"] .market-chart-title { padding-bottom: 5px; }
+html[data-device="mobile"] .market-chart-title h3 { font-size: 14px; }
+html[data-device="mobile"] .market-chart-bars {
+  grid-template-columns: repeat(5, minmax(36px, 1fr));
+  gap: 4px;
+  padding-top: 16px;
+  padding-bottom: 5px;
 }
+html[data-device="mobile"] .market-dialog .market-bar-price,
+html[data-device="mobile"] .market-dialog .market-order-note { font-size: 10px; }
+html[data-device="mobile"] .market-order-scroll { padding: 6px; }
+html[data-device="mobile"] .market-order-art { height: 80px; padding: 18px 6px 16px; }
+html[data-device="mobile"] .market-order-item-name { inset: 4px 6px auto; font-size: 12px; }
+html[data-device="mobile"] .market-order-appraisal { right: 6px; bottom: 3px; font-size: 10px; }
+html[data-device="mobile"] .market-dialog .currency-icon { width: 11px; height: 11px; }
+html[data-device="mobile"] .market-order-fields { gap: 4px; margin-top: 5px; }
+html[data-device="mobile"] .market-dialog .market-sale-destinations button,
+html[data-device="mobile"] .market-dialog .market-quantity input,
+html[data-device="mobile"] .market-dialog .market-quantity button {
+  min-height: 30px;
+  padding-block: 2px;
+  font-size: 12px;
+}
+html[data-device="mobile"] .market-dialog .market-quantity button { flex-basis: 30px; }
+html[data-device="mobile"] .market-dialog .market-price { font-size: 12px; }
+html[data-device="mobile"] .market-order-footer { gap: 4px; padding: 4px 6px 6px; }
+html[data-device="mobile"] .market-order-total { font-size: 14px; }
+html[data-device="mobile"] .market-dialog .market-confirm { min-height: 32px; font-size: 12px; }
 
 /* ============================================================
    战略板（手机端）

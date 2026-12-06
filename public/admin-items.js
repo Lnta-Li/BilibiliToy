@@ -1,4 +1,4 @@
-import {types,slots,carriedAreas,transferTypes,qualities,isWeapon,qualityOf,defaultItemGap,defaultMobileItemGap,defaultItemHover} from './inventory-model.js';
+import {types,slots,carriedAreas,transferTypes,qualities,isWeapon,qualityOf,defaultItemGap,defaultMobileItemGap,defaultItemHover,itemActionLabels,defaultItemActions} from './inventory-model.js';
 import {openContainer,readContainer} from './container-designer.js';
 import {createColorPicker} from './color-picker.js';
 const $=id=>document.getElementById(id);
@@ -224,6 +224,57 @@ transferForm.addEventListener('submit',async event=>{
     transferStatus.textContent='转移规则已保存。';
   } catch(error) {transferStatus.textContent=error.message;transferStatus.dataset.error='true';}
   finally {transferSubmit.disabled=false;}
+});
+const menuForm=$('item-actions-form');
+const menuSubmit=menuForm.querySelector('button[type="submit"]');
+const menuStatus=$('item-actions-status');
+const menuEndpoint='/api/admin/item-actions';
+const menuFields=new Map();
+request(menuEndpoint).then(({actions})=>{
+  for (const label of Object.values(itemActionLabels)) {
+    const header=document.createElement('th');
+    header.scope='col';
+    header.textContent=label;
+    $('item-action-columns').append(header);
+  }
+  for (const [type,{label}] of Object.entries(types)) {
+    const row=document.createElement('tr');
+    const heading=document.createElement('th');
+    heading.scope='row';
+    heading.textContent=label;
+    row.append(heading);
+    menuFields.set(type,Object.entries(itemActionLabels).map(([id,action])=>{
+      const cell=document.createElement('td');
+      const checkbox=document.createElement('input');
+      checkbox.type='checkbox';
+      checkbox.disabled=!defaultItemActions[type].includes(id);
+      checkbox.checked=actions[type].includes(id);
+      checkbox.setAttribute('aria-label',label+' '+action);
+      cell.append(checkbox);
+      row.append(cell);
+      return [id,checkbox];
+    }));
+    $('item-action-rows').append(row);
+  }
+  menuSubmit.disabled=false;
+}).catch(error=>{menuStatus.textContent=error.message;menuStatus.dataset.error='true';});
+menuForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  menuSubmit.disabled=true;
+  try {
+    const actions=Object.fromEntries([...menuFields].map(([type,controls])=>[
+      type,controls.filter(([,checkbox])=>checkbox.checked&&!checkbox.disabled).map(([id])=>id)
+    ]));
+    const result=await send(menuEndpoint,'PUT',{actions});
+    if (typeof BroadcastChannel==='function') {
+      const updates=new BroadcastChannel('inventory-item-actions');
+      updates.postMessage(result);
+      updates.close();
+    }
+    menuStatus.dataset.error='false';
+    menuStatus.textContent='右键菜单设置已保存。';
+  } catch(error) {menuStatus.textContent=error.message;menuStatus.dataset.error='true';}
+  finally {menuSubmit.disabled=false;}
 });
 const marketSettings=$('market-settings-form');
 const marketSettingsButton=marketSettings.querySelector('button[type="submit"]');

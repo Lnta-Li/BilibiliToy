@@ -461,6 +461,15 @@ createServer(async (req, res) => {
       const {status,...result}=inventory.saveMarketSettings(body.value);
       return json(res,status,result);
     }
+    if (path==='/api/admin/item-actions') {
+      if (req.method==='GET') return json(res,200,inventory.itemActionSettings());
+      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
+      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
+      const body=await readJson(req,8192);
+      if (body.error) return json(res,body.status,{error:body.error});
+      const {status,...result}=inventory.saveItemActionSettings(body.value);
+      return json(res,status,result);
+    }
     if (path==='/api/admin/transfer-rules') {
       if (req.method==='GET') return json(res,200,inventory.transferRules());
       if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});

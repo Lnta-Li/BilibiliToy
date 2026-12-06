@@ -122,6 +122,29 @@
       </form>
     </details>
 
+    <details class="card">
+      <summary>
+        <div class="card-title">
+          <h2>仓库物品右键菜单</h2>
+          <p>按类型设置玩家右键或长按物品时可用的动作。</p>
+        </div>
+      </summary>
+      <form id="item-actions-form">
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr id="item-action-columns"><th scope="col">物品类型</th></tr></thead>
+              <tbody id="item-action-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button type="submit" class="primary" disabled>保存右键菜单</button>
+          <p id="item-actions-status" class="status" role="status"></p>
+        </div>
+      </form>
+    </details>
+
     <div class="section-title"><h3>物品目录</h3></div>
 
     <div class="workbench">
