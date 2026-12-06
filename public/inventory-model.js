@@ -108,15 +108,38 @@ export function inventoryGrid(upgrades={}) {
 export const pockets = {columns:5,rows:1,pattern:['ABCDE']};
 export const defaultSecureAutoValue = 15000;
 export const transferTypes=Object.keys(types);
-export const defaultWarehouseSort={mode:'type',direction:'desc',order:transferTypes,auto:false};
+export const warehouseSortGroups={
+  weapon:'武器',
+  equipment:'装备',
+  ammunition:'弹药',
+  attachment:'配件',
+  consumable:'消耗品',
+  collectible:'收集品',
+  other:'其他'
+};
+const warehouseGroupsByType=new Map([
+  ['helmet','equipment'],['armor','equipment'],['rig','equipment'],['backpack','equipment'],
+  ['ammunition','ammunition'],['attachment','attachment'],['collectible','collectible'],
+  ['medicine','consumable'],['supply','consumable'],['repair','consumable']
+]);
+export function warehouseSortGroup(type) {
+  return isWeapon(type) ? 'weapon' : warehouseGroupsByType.get(type) ?? 'other';
+}
+const warehouseGroupOrder=Object.keys(warehouseSortGroups);
+export const defaultWarehouseSort={mode:'type',direction:'desc',order:warehouseGroupOrder,auto:false};
+function matchesOrder(order,keys) {
+  return order.length===keys.length && new Set(order).size===keys.length && order.every(key=>keys.includes(key));
+}
 export function isWarehouseSort(value) {
   return !!value && ['type','value'].includes(value.mode) && ['asc','desc'].includes(value.direction)
     && typeof value.auto==='boolean' && Array.isArray(value.order)
-    && value.order.length===transferTypes.length && new Set(value.order).size===transferTypes.length
-    && value.order.every(type=>Object.hasOwn(types,type));
+    && (matchesOrder(value.order,warehouseGroupOrder) || matchesOrder(value.order,transferTypes));
 }
 export function warehouseSortSettings(value) {
-  return isWarehouseSort(value) ? value : defaultWarehouseSort;
+  if (!isWarehouseSort(value)) return defaultWarehouseSort;
+  if (value.order.length===warehouseGroupOrder.length) return value;
+  // A merged group inherits the position of its first subtype in the saved order.
+  return {...value,order:[...new Set(value.order.map(warehouseSortGroup))]};
 }
 
 const itemUses={

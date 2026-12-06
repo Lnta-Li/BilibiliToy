@@ -6,7 +6,7 @@ import {
   defaultWarehouses, storageWarehouses, inventoryGrid, warehouseUpgradeRows, warehouseMaxRows,
   canPlaceInArea, containerBlocks, transferTypes,
   defaultQualityColors, defaultContainerGap, defaultItemGap, defaultMobileItemGap, defaultItemHover, defaultTransferRules,
-  marketOrderLimit, currencyName, isWeapon, relocate, validInventory, warehouseSortSettings,
+  marketOrderLimit, currencyName, isWeapon, relocate, validInventory, warehouseSortGroup, warehouseSortSettings,
   defaultItemActions, isBound
 } from './public/inventory-model.js';
 import {createOrderBook,listingLimit,marketCatalog,priceBounds} from './market.mjs';
@@ -255,7 +255,8 @@ function sortWarehouses(items,defs,warehouses,getGrid,preferences) {
   areas.push(mainWarehouse);
   const entries=items.filter(item=>Object.hasOwn(warehouses,item.at.area))
     .map(item=>({item,definition:defs.get(item.item)}));
-  entries.sort((a,b)=>(mode==='type' ? order.indexOf(a.definition.type)-order.indexOf(b.definition.type) : 0)
+  entries.sort((a,b)=>(mode==='type'
+    ? order.indexOf(warehouseSortGroup(a.definition.type))-order.indexOf(warehouseSortGroup(b.definition.type)) : 0)
     || (direction==='asc' && mode==='value' ? 1 : -1)*(a.definition.value-b.definition.value)
     || warehouseNames.compare(a.definition.name,b.definition.name)
     || a.item.id.localeCompare(b.item.id));

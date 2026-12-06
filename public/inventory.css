@@ -167,7 +167,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
 .settings-card-body { padding: 16px 18px; }
 .settings-sort-row, .settings-debug-card .settings-row + .settings-row { margin-top: 14px; }
 .settings-sort-select {
-  width: var(--settings-control-width);
+  flex: 0 0 var(--settings-control-width);
   min-width: 0;
   height: 38px;
   padding: 6px 10px;
@@ -177,12 +177,15 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   color: var(--s-ink);
   font: inherit;
 }
+.settings-sort-type-row { align-items: flex-start; }
 .settings-sort-order {
   position: relative;
   display: grid;
+  flex: 0 0 var(--settings-control-width);
+  min-width: 0;
   grid-auto-rows: minmax(32px, max-content);
   gap: 4px;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   max-height: clamp(145px, 36vh, 300px);
@@ -779,14 +782,15 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   max-width: 100%;
   overflow: hidden;
   color: #f6f8fa;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 300;
   line-height: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: 0 1px 3px #000, 0 0 4px #000;
 }
-.slot-name span, .slot-caption { font-size: 12px; line-height: 15px; }
+.slot-name span, .slot-caption { font-size: 13px; line-height: 15px; }
+.slot-caption { font-size: 12px; }
 .inv-tile-name span + span, .slot-name span + span, .slot-caption { color: #c5d1da; }
 .slot-lock { position: absolute; bottom: 5px; left: 6px; width: 13px; color: #9eb0bf; }
 .inv-tile-stat {

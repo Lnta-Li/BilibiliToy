@@ -448,7 +448,7 @@ html[data-device="mobile"] .inv-side .depot-bar-title { font-size: 10px; }
 html[data-device="mobile"] .inv-side .depot-bar-count { font-size: 10px; }
 
 html[data-device="mobile"] .inv-tile-name span,
-html[data-device="mobile"] .slot-name span,
+html[data-device="mobile"] .slot-name span { font-size: 8px; line-height: 12px; }
 html[data-device="mobile"] .slot-caption { font-size: 7px; line-height: 12px; }
 html[data-device="mobile"] .inv-tile-stat { font-size: 7px; line-height: 12px; }
 html[data-device="mobile"] .inv-symbol,
@@ -564,8 +564,8 @@ html[data-device="mobile"] .game-screen.panel-screen {
   font-size: 13px;
 }
 html[data-device="mobile"] .settings-layout {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: clamp(58px, 10vw, 88px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   border-right: 0;
   border-left: 0;
   border-radius: 0;
@@ -573,34 +573,23 @@ html[data-device="mobile"] .settings-layout {
   font-weight: 600;
 }
 html[data-device="mobile"] .settings-layout--single {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   max-width: 100%;
 }
 html[data-device="mobile"] .settings-nav {
   min-height: 0;
   padding: 4px;
-  border-right: 0;
-  border-bottom: 1px solid var(--s-line);
   background: #071310d9;
 }
 html[data-device="mobile"] .settings-nav-title { display: none; }
-html[data-device="mobile"] .settings-tabs { display: flex; gap: 4px; margin: 0; }
+html[data-device="mobile"] .settings-tabs { gap: 4px; margin: 0; }
 html[data-device="mobile"] .settings-tab {
-  flex: 1;
   height: 32px;
   padding: 0 8px;
   justify-content: center;
   font-size: 12px;
 }
 html[data-device="mobile"] .settings-tab small { display: none; }
-html[data-device="mobile"] .settings-tab[aria-selected="true"]::before {
-  left: 10px;
-  right: 10px;
-  top: auto;
-  bottom: -1px;
-  width: auto;
-  height: 2px;
-}
 html[data-device="mobile"] .settings-main {
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   gap: 10px;
@@ -622,6 +611,17 @@ html[data-device="mobile"] #settings-pane-debug { grid-column: 1 / -1; }
 html[data-device="mobile"] #player-settings-form .settings-sort-order {
   max-height: none;
   overflow: visible;
+}
+html[data-device="mobile"] .settings-sort-item { padding-right: 16.6667%; }
+html[data-device="mobile"] .settings-sort-item:not(.settings-sort-ghost) { position: relative; }
+html[data-device="mobile"] .settings-sort-handle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 16.6667%;
+  padding: 0 16px 0 0;
 }
 html[data-device="mobile"] .shell[data-view="settings"] .settings-foot {
   position: static;

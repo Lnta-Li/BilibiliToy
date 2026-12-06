@@ -1,6 +1,6 @@
 import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
 import { closeMarket, currentBalance, enterInventory, openInventory, openMarket, resizeMainWarehouse } from './inventory.js';
-import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, types, warehouseSortSettings } from './inventory-model.js';
+import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, warehouseSortGroups, warehouseSortSettings } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
@@ -402,7 +402,7 @@ function warehouseSortFields(body) {
   const direction=selectField('价值顺序','选择按价值整理时，优先排列高价值或低价值物品。','warehouse-sort-direction',
     [['desc','从高到低'],['asc','从低到高']],saved.direction);
   const list=node('ol','settings-sort-order');
-  const typeOrder=node('div','settings-sort-row');
+  const typeOrder=node('div','settings-row settings-sort-row settings-sort-type-row');
   typeOrder.append(settingsRowCopy('物品类型顺序','拖动右侧手柄调整类型的排列顺序。',null,'warehouse-sort-types'),list);
   list.setAttribute('aria-label','物品类型排序顺序');
   list.setAttribute('aria-describedby','warehouse-sort-types-hint');
@@ -426,8 +426,8 @@ function warehouseSortFields(body) {
     row.dataset.type=type;
     const handle=node('button','settings-sort-handle','⠿');
     handle.type='button';
-    handle.setAttribute('aria-label','调整'+types[type].label+'顺序');
-    row.append(node('span',null,types[type].label),handle);
+    handle.setAttribute('aria-label','调整'+warehouseSortGroups[type]+'顺序');
+    row.append(node('span',null,warehouseSortGroups[type]),handle);
     list.append(row);
     handle.addEventListener('keydown',event=>{
       if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
