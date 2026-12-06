@@ -1,5 +1,5 @@
 import {setGameImage} from './game-assets.js';
-import {applyQuality} from './inventory-model.js';
+import {applyQuality,formatCoins} from './inventory-model.js';
 
 let dialog;
 const number = new Intl.NumberFormat('zh-CN');
@@ -26,10 +26,10 @@ export function showReward({title='领取成功',text,items=[],colors}) {
   dialog.querySelector('p').textContent=text ?? '';
   const list=dialog.querySelector('ul');
   list.hidden=!items.length;
-  list.replaceChildren(...items.map(({id,name,image,quantity,quality})=>{
+  list.replaceChildren(...items.map(({id,name,image,quantity,quality,isCurrency})=>{
     const row=document.createElement('li');
     applyQuality(row,quality,colors);
-    const count='×'+number.format(quantity);
+    const count='×'+(isCurrency ? formatCoins(quantity) : number.format(quantity));
     row.title=name+' '+count;
     row.setAttribute('aria-label',row.title);
     const icon=new Image();

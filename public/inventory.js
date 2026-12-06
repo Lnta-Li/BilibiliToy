@@ -1,5 +1,5 @@
 import {gameImage, setGameImage} from './game-assets.js';
-import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,firstFree,gridDragTarget,gridMovePlan,relocate,itemDescription,defaultItemActions,isBound} from './inventory-model.js';
+import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,formatCoins,canPlaceInArea,firstFree,gridDragTarget,gridMovePlan,relocate,itemDescription,defaultItemActions,isBound} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
 import {bindItemMenu,closeItemMenu} from './item-menu.js';
@@ -29,7 +29,6 @@ let lastTouchTap;
 let suppressClickUntil=0;
 const warehouseScroll=new Map();
 const getGrid=(items,definitions,area)=>inventoryGrid(data.state.warehouseUpgrades)(items,definitions,area);
-const formatter=new Intl.NumberFormat('zh-CN');
 if (typeof BroadcastChannel==='function') {
   const channel=new BroadcastChannel('inventory-colors');
   channel.addEventListener('message',event=>{
@@ -829,7 +828,7 @@ function expansionCard(unit,definition) {
   coin.alt=currencyName;
   coin.draggable=false;
   setGameImage(coin,'icons/gold-icon.png');
-  money.append(coin,formatter.format(definition.value));
+  money.append(coin,formatCoins(definition.value));
   const {columns,rows}=definition.grid;
   meta.append(element('span','',columns+'×'+rows),money);
   details.append(title,meta);
@@ -1296,7 +1295,7 @@ function openCard(item,anchor) {
     coin.width=14;
     coin.height=14;
     coin.draggable=false;
-    value.append(coin,element('span',null,formatter.format(definition.value)));
+    value.append(coin,element('span',null,formatCoins(definition.value)));
     meta.append(value);
   }
   if (definition.source?.weight!=null) {
@@ -1392,7 +1391,7 @@ function render({market=true}={}) {
   }
   renderWarehouse();
   expansionManager?.update();
-  if (Number.isSafeInteger(data.state.balance)) $('coins').textContent=formatter.format(data.state.balance);
+  if (Number.isSafeInteger(data.state.balance)) $('coins').textContent=formatCoins(data.state.balance);
   if (market) marketView.render();
 }
 

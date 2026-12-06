@@ -1,6 +1,6 @@
 import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
 import { closeMarket, currentBalance, enterInventory, openInventory, openMarket, resizeMainWarehouse } from './inventory.js';
-import { currencyName, defaultSecureAutoValue, hasValidSecureValue, types, warehouseSortSettings } from './inventory-model.js';
+import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, types, warehouseSortSettings } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
@@ -14,7 +14,6 @@ const content = $('panel-content');
 const backdrop = document.querySelector('.backdrop');
 const shell = document.querySelector('.shell');
 const titles = { profile:'个人中心', maps:'战略板', storage:'仓库', operators:'特战干员', division:'部门', market:'交易行', workbench:'改枪台', mail:'邮件', settings:'玩家设置', loadout:'配装', depart:'出发准备' };
-const number = new Intl.NumberFormat('zh-CN');
 let model;
 let pending = false;
 let screen;
@@ -172,7 +171,7 @@ function render() {
   $('operator-role').textContent = operator.role ?? '';
   setGameImage($('operator-avatar'), operator.avatar, 'operator:avatar:' + operator.id, 'media/default-avatar.svg');
   renderAccount();
-  $('coins').textContent = number.format(currentBalance() ?? catalog.profile.coins);
+  $('coins').textContent = formatCoins(currentBalance() ?? catalog.profile.coins);
   $('squad').checked = state.squad;
   setGameImage($('map-image'), map.image, undefined, 'media/outpost.jpg');
   applyAppearance(model.appearance);
@@ -371,12 +370,21 @@ function renderProfile(target) {
   target.append(page);
 }
 
+function settingsRowCopy(title, description, control, id) {
+  const copy=node('div','settings-row-copy');
+  const heading=node(control ? 'label' : 'div','settings-row-title',title);
+  if (control) heading.htmlFor=control.id;
+  const hint=node('p',null,description);
+  hint.id=`${control?.id ?? id}-hint`;
+  control?.setAttribute('aria-describedby',hint.id);
+  copy.append(heading,hint);
+  return copy;
+}
+
 function warehouseSortFields(body) {
   const saved=warehouseSortSettings(model.state.warehouseSort);
-  function selectField(labelText,id,options,value) {
+  function selectField(title,description,id,options,value) {
     const row=node('div','settings-row settings-sort-row');
-    const label=node('label',null,labelText);
-    label.htmlFor=id;
     const select=node('select','settings-sort-select');
     select.id=id;
     for (const [key,title] of options) {
@@ -385,16 +393,19 @@ function warehouseSortFields(body) {
       select.append(option);
     }
     select.value=value;
-    row.append(label,select);
+    row.append(settingsRowCopy(title,description,select),select);
     body.append(row);
     return {select,row};
   }
-  const mode=selectField('仓库自动整理方式','warehouse-sort-mode',
+  const mode=selectField('仓库自动整理方式','选择整理时按物品价值排列，或按物品类型分组。','warehouse-sort-mode',
     [['value','按价值排序'],['type','按类型排序']],saved.mode).select;
-  const direction=selectField('价值顺序','warehouse-sort-direction',
+  const direction=selectField('价值顺序','选择按价值整理时，优先排列高价值或低价值物品。','warehouse-sort-direction',
     [['desc','从高到低'],['asc','从低到高']],saved.direction);
   const list=node('ol','settings-sort-order');
+  const typeOrder=node('div','settings-sort-row');
+  typeOrder.append(settingsRowCopy('物品类型顺序','拖动右侧手柄调整类型的排列顺序。',null,'warehouse-sort-types'),list);
   list.setAttribute('aria-label','物品类型排序顺序');
+  list.setAttribute('aria-describedby','warehouse-sort-types-hint');
   const order=()=>Array.from(list.children,row=>row.dataset.type);
   function move(row,target,before) {
     const siblings=Array.from(list.children).filter(entry=>entry!==row);
@@ -416,7 +427,7 @@ function warehouseSortFields(body) {
     const handle=node('button','settings-sort-handle','⠿');
     handle.type='button';
     handle.setAttribute('aria-label','调整'+types[type].label+'顺序');
-    row.append(handle,node('span',null,types[type].label));
+    row.append(node('span',null,types[type].label),handle);
     list.append(row);
     handle.addEventListener('keydown',event=>{
       if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
@@ -431,6 +442,7 @@ function warehouseSortFields(body) {
     row.addEventListener('pointerdown',event=>{
       if (event.button!==0 || !event.isPrimary) return;
       if (event.pointerType==='touch' && !handle.contains(event.target)) return;
+      const scroller=MOBILE ? list.closest('.settings-pane') : list;
       const initial=row.getBoundingClientRect();
       const offset=event.clientY-initial.top;
       const originalNext=row.nextElementSibling;
@@ -446,12 +458,12 @@ function warehouseSortFields(body) {
         if (after!==row.nextElementSibling && (after || row.nextElementSibling)) move(row,after ?? siblings.at(-1),!!after);
       }
       function scrollList() {
-        const bounds=list.getBoundingClientRect();
+        const bounds=scroller.getBoundingClientRect();
         const speed=pointerY<bounds.top+28 ? -6 : pointerY>bounds.bottom-28 ? 6 : 0;
         if (speed) {
-          const previous=list.scrollTop;
-          list.scrollTop+=speed;
-          if (previous!==list.scrollTop) reorder();
+          const previous=scroller.scrollTop;
+          scroller.scrollTop+=speed;
+          if (previous!==scroller.scrollTop) reorder();
         }
         frame=requestAnimationFrame(scrollList);
       }
@@ -493,19 +505,22 @@ function warehouseSortFields(body) {
   }
   function syncMode() {
     direction.row.hidden=mode.value!=='value';
-    list.hidden=mode.value!=='type';
+    typeOrder.hidden=mode.value!=='type';
   }
   mode.addEventListener('change',syncMode);
-  body.append(list);
+  body.append(typeOrder);
   syncMode();
-  const toggle=node('label','squad-toggle settings-sort-toggle');
+  const autoRow=node('div','settings-row settings-sort-row');
+  const toggle=node('label','squad-toggle');
   const auto=node('input');
+  auto.id='warehouse-sort-auto';
   auto.type='checkbox';
   auto.checked=saved.auto;
   const box=node('span','squad-box');
   box.setAttribute('aria-hidden','true');
-  toggle.append(auto,box,'每次进入仓库执行自动整理');
-  body.append(toggle);
+  toggle.append(auto,box);
+  autoRow.append(settingsRowCopy('每次进入仓库执行自动整理','开启后，每次打开仓库都会按上面的方式整理物品。',auto),toggle);
+  body.append(autoRow);
   return ()=>({mode:mode.value,direction:direction.select.value,order:order(),auto:auto.checked});
 }
 
@@ -531,10 +546,6 @@ function renderPlayerSettings(target) {
   form.id = 'player-settings-form';
   const playBody = node('div','settings-card-body');
   const row = node('div','settings-row');
-  const rowCopy = node('div','settings-row-copy');
-  const label = node('label',null,'自动放入安全箱价值');
-  label.htmlFor = 'secure-auto-value';
-  rowCopy.append(label,node('p',null,'超过此估值的物品，在从右侧容器转入时优先进入安全箱。'));
   const field = node('div','settings-field');
   const input = node('input');
   input.id = 'secure-auto-value';
@@ -545,13 +556,13 @@ function renderPlayerSettings(target) {
   input.required = true;
   input.value = model.state.secureAutoValue ?? defaultSecureAutoValue;
   field.append(input,node('span',null,currencyName));
-  row.append(rowCopy,field);
+  row.append(settingsRowCopy('自动放入安全箱价值','超过此估值的物品，在从右侧容器转入时优先进入安全箱。',input),field);
   playBody.append(row);
   const warehouseSort=warehouseSortFields(playBody);
 
   form.append(playBody);
 
-  // 保存按钮固定在面板右下角，用 form 属性继续走表单的原生校验与提交
+  // 保存按钮由布局单独定位，通过 form 属性关联原生校验与提交。
   const foot = node('footer','settings-foot');
   const save = node('button','settings-save primary','保存设置');
   save.type = 'submit';
@@ -574,10 +585,13 @@ function renderPlayerSettings(target) {
   const resizeButtons=[];
   for (const [grow,title] of [[true,'升级主仓库'],[false,'降级主仓库']]) {
     const row=node('div','settings-row');
-    const button=node('button','settings-save primary',title);
+    const button=node('button','settings-save primary',grow ? '升级' : '降级');
+    const id=grow ? 'settings-warehouse-grow' : 'settings-warehouse-shrink';
     button.type='button';
+    button.setAttribute('aria-label',title);
+    button.setAttribute('aria-describedby',`${id}-hint`);
     resizeButtons.push(button);
-    row.append(button,node('span',null,grow ? '增加 3 行' : '减少 3 行'));
+    row.append(settingsRowCopy(title,grow ? '为主仓库增加 3 行储物格。' : '将主仓库容量减少 3 行储物格。',null,id),button);
     debugCard.append(row);
     button.addEventListener('click',async()=>{
       resizeButtons.forEach(control=>{control.disabled=true;});

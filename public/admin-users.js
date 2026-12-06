@@ -1,3 +1,5 @@
+import {formatCoins} from './inventory-model.js';
+
 const $=id=>document.getElementById(id);
 const number=new Intl.NumberFormat('zh-CN');
 const dates=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short'});
@@ -88,7 +90,7 @@ function rowFor(user) {
   id.append(element('div',displayName(user)),element('small',user.id.slice(0,12),'user-id'));
   id.title=user.id;
   id.scope='row';
-  row.append(pick,id,element('td',number.format(user.totalAssets)),element('td',number.format(user.balance)),
+  row.append(pick,id,element('td',formatCoins(user.totalAssets)),element('td',formatCoins(user.balance)),
     element('td',timestamp(user.kind==='guest' ? user.firstSeen : user.registeredAt)),
     element('td',duration(user.playSeconds)));
   const state=element('td');
@@ -179,15 +181,15 @@ async function showDetail(id) {
       [user.kind==='guest' ? '首次登录时间' : '注册时间',timestamp(user.kind==='guest' ? user.firstSeen : user.registeredAt)],
       ['最后活跃',timestamp(user.lastSeen,'暂无记录')],['活跃时长',duration(user.playSeconds)],
       ['账户状态',banState(user)],
-      ['封禁原因',user.banReason||'—'],['总资产估值',number.format(user.totalAssets)+' 哈皮币'],
-      ['哈皮币余额',number.format(assets.balance)],['库存估值',number.format(assets.warehouseValue)],
-      ['在售道具估值',number.format(assets.listingValue)],['邮件',inbox.total+' 封 · '+inbox.unread+' 封未读'],
+      ['封禁原因',user.banReason||'—'],['总资产估值',formatCoins(user.totalAssets)+' 哈皮币'],
+      ['哈皮币余额',formatCoins(assets.balance)],['库存估值',formatCoins(assets.warehouseValue)],
+      ['在售道具估值',formatCoins(assets.listingValue)],['邮件',inbox.total+' 封 · '+inbox.unread+' 封未读'],
       ['当前干员',lobby.operator],['当前战区',lobby.map],['补齐队友',lobby.squad ? '开启' : '关闭']
     ]),
     detailItems('库存道具（'+user.itemCount+' 件）',assets.items.map(item=>item.name+' × '+item.quantity)),
-    detailItems('在售挂单',assets.listings.map(item=>item.name+' × '+item.quantity+' · '+number.format(item.min)+'–'+number.format(item.max)+' 哈皮币')),
+    detailItems('在售挂单',assets.listings.map(item=>item.name+' × '+item.quantity+' · '+formatCoins(item.min)+'–'+formatCoins(item.max)+' 哈皮币')),
     detailItems('最近成交',assets.trades.slice(0,20).map(item=>
-      timestamp(item.time)+' · '+(item.kind==='buy' ? '购入' : '售出')+' '+item.name+' × '+item.quantity+' · '+number.format(item.total)+' 哈皮币')));
+      timestamp(item.time)+' · '+(item.kind==='buy' ? '购入' : '售出')+' '+item.name+' × '+item.quantity+' · '+formatCoins(item.total)+' 哈皮币')));
     ban.textContent=user.bannedAt ? '解封' : '封禁';
     ban.classList.toggle('danger',!user.bannedAt);
     mail.onclick=()=>void openCompose([user]);

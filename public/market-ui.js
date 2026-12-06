@@ -1,4 +1,4 @@
-import {types,isStorageArea,isWarehouseItem,marketOrderLimit,currencyName,isBound} from './inventory-model.js';
+import {types,isStorageArea,isWarehouseItem,marketOrderLimit,currencyName,formatCoins,isBound} from './inventory-model.js';
 import {showToast} from './toast.js';
 import {setGameImage} from './game-assets.js';
 
@@ -17,13 +17,15 @@ function element(tag,kind,text) {
 
 function money(value,kind='',label='') {
   const amount=element('span',kind ? 'market-money '+kind : 'market-money');
+  const display=formatCoins(value);
+  if (display.endsWith('M')) amount.title=format(value)+' '+currencyName;
   const icon=new Image(14,14);
   icon.className='currency-icon';
   setGameImage(icon, 'icons/gold-icon.png');
   icon.alt=currencyName;
   icon.draggable=false;
   if (label) amount.append(document.createTextNode(label));
-  amount.append(icon,document.createTextNode(format(value)));
+  amount.append(icon,document.createTextNode(display));
   return amount;
 }
 
@@ -171,7 +173,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
         const details=element('div','market-listing-details');
         details.append(element('strong','',item.name),element('span','market-order-note',format(listing.quantity)+' 件在售'));
         if (listing.min===listing.max) details.append(money(listing.min,'market-price'));
-        else details.append(element('span','market-price',format(listing.min)+'–'+format(listing.max)+' '+currencyName));
+        else details.append(element('span','market-price',formatCoins(listing.min)+'–'+formatCoins(listing.max)+' '+currencyName));
         const cancel=element('button','','下架');
         cancel.type='button';
         cancel.disabled=cancelling;
@@ -325,7 +327,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
           column.setAttribute('aria-pressed',String(band.active));
           column.title=column.disabled ? '此档没有可用的整数单价' : '使用档位最低价 '+format(band.min);
         }
-        label.textContent=format(band.min);
+        label.textContent=formatCoins(band.min);
         quantity.textContent=format(band.quantity);
         bar.style.setProperty('--bar-height',band.quantity/peak*100+'%');
         bar.style.setProperty('--filled',band.quantity ? band.filled/band.quantity*100+'%' : '0%');
@@ -415,7 +417,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
       increase.addEventListener('click',()=>adjust(1));
       price.addEventListener('input',update);
       price.addEventListener('change',()=>{
-        if (!price.validity.valid) showToast('单价范围 '+format(quote.bounds.min)+'–'+format(quote.bounds.max)+' '+currencyName+'。',{error:true});
+        if (!price.validity.valid) showToast('单价范围 '+formatCoins(quote.bounds.min)+'–'+formatCoins(quote.bounds.max)+' '+currencyName+'。',{error:true});
       });
       priceControls.append(decrease,price,increase);
       priceRow.append(priceLabel,priceControls);

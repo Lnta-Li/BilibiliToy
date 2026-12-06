@@ -48,6 +48,10 @@ export const defaultMobileItemGap = 2;
 export const defaultItemHover = {brightness:1.2,borderWidth:2};
 export const marketOrderLimit = 20;
 export const currencyName = '哈皮币';
+const currencyNumber = new Intl.NumberFormat('zh-CN');
+export function formatCoins(value) {
+  return value >= 1_000_000 ? `${Math.floor(value / 1_000_000)}M` : currencyNumber.format(value);
+}
 const blockIds = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 export function isWeapon(type) {
   return type==='rifle'||type==='sidearm'||type==='melee';

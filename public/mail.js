@@ -1,5 +1,5 @@
 import {setGameImage} from './game-assets.js';
-import { currencyName, applyQuality } from './inventory-model.js';
+import { currencyName, formatCoins, applyQuality } from './inventory-model.js';
 import { openInventory } from './inventory.js';
 import { showReward } from './reward-dialog.js';
 import { showBan } from './account.js';
@@ -160,13 +160,14 @@ export function openMailbox(target) {
       card.disabled=claimed;
       card.dataset.claimed=String(claimed);
       applyQuality(card,quality,palette);
-      card.title=name+' × '+number.format(quantity)+(claimed ? '（已领取）' : '');
-      card.setAttribute('aria-label',name+' × '+number.format(quantity)+(claimed ? '，已领取' : '，点击领取'));
+      const count=key==='$coins' ? formatCoins(quantity) : number.format(quantity);
+      card.title=name+' × '+count+(claimed ? '（已领取）' : '');
+      card.setAttribute('aria-label',name+' × '+count+(claimed ? '，已领取' : '，点击领取'));
       const image=element('img');
       setGameImage(image, assetPath, 'item:' + key);
       image.alt='';
       const label=element('span','mail-item-name',name);
-      card.append(image,label,element('strong',null,'× '+number.format(quantity)));
+      card.append(image,label,element('strong',null,'× '+count));
       card.addEventListener('click',()=>void claim(message.id,key));
       items.append(card);
     }
@@ -208,10 +209,10 @@ export function openMailbox(target) {
         notice.textContent=result.reward ? '' : '附件已领取。';
       }
       if (result.reward) {
-        document.getElementById('coins').textContent=number.format(result.reward.balance);
+        document.getElementById('coins').textContent=formatCoins(result.reward.balance);
         void openInventory();
         const received=result.reward.items;
-        if (result.reward.coins) received.unshift({name:currencyName,image:'icons/gold-icon.png',quantity:result.reward.coins,quality:null});
+        if (result.reward.coins) received.unshift({name:currencyName,image:'icons/gold-icon.png',quantity:result.reward.coins,isCurrency:true});
         showReward({text:result.reward.text,items:received,colors:palette});
       }
     } catch (error) {
