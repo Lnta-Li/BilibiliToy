@@ -1,5 +1,5 @@
 import {gameImage, setGameImage} from './game-assets.js';
-import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
+import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,firstFree,gridDragTarget,gridMovePlan,relocate,itemDescription} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
 import {bindItemMenu,closeItemMenu} from './item-menu.js';
@@ -157,15 +157,12 @@ function hasContents(item) {
 function clearDropMarkers() {
   dropMarker?.remove();
   dropMarker=null;
-  $('inventory-screen').querySelector('.inv-drop-ok,.inv-drop-no')?.classList.remove('inv-drop-ok','inv-drop-no');
-}
-function clearSlotMarker(button) {
-  button.classList.remove('inv-drop-ok','inv-drop-no');
 }
 function clearTouchTargets() {
   for (const node of document.querySelectorAll('#inventory-screen .inv-drop-ok, #inventory-screen .inv-drop-no, #inventory-screen .is-drop-target')) {
     node.classList.remove('inv-drop-ok','inv-drop-no','is-drop-target');
   }
+  for (const tab of document.querySelectorAll('#inventory-screen [data-warehouse-drop]')) delete tab.dataset.warehouseDrop;
   clearDropMarkers();
 }
 function cancelTouchDrag() {
@@ -208,11 +205,11 @@ function touchDropTarget(x,y) {
 }
 function clearTouchHover(state) {
   if (state.hoverSlot) state.hoverSlot.classList.remove('inv-drop-ok','inv-drop-no');
-  if (state.hoverTab) state.hoverTab.classList.remove('is-drop-target');
   if (state.hoverGrid) clearDropMarkers();
-  state.hoverGrid=state.hoverSlot=state.hoverTab=null;
+  state.hoverGrid=state.hoverSlot=null;
 }
 function updateTouchTarget(state,x,y) {
+  moveDragGhost(state,dragging.rotated);
   const target=touchDropTarget(x,y);
   if (!target) {
     clearTouchHover(state);
@@ -224,7 +221,10 @@ function updateTouchTarget(state,x,y) {
       state.hoverGrid=target.node;
     }
     const result=target.block ? gridTarget(target.node,target.node.dataset.area,target.block,{clientX:x,clientY:y}) : null;
-    if (result) showGridMarker(target.node,result);
+    if (result) {
+      showGridMarker(target.node,result);
+      moveDragGhost(state,result.valid ? result.at.rotated : dragging.rotated);
+    }
     else clearDropMarkers();
     return;
   }
@@ -238,14 +238,7 @@ function updateTouchTarget(state,x,y) {
     target.node.classList.toggle('inv-drop-no',!valid);
     return;
   }
-  if (state.hoverTab!==target.node) {
-    clearTouchHover(state);
-    state.hoverTab=target.node;
-  }
-  const area=target.node.dataset.warehouseTab;
-  const can=!pending && dragging?.item.at.area!==area
-    && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses);
-  target.node.classList.toggle('is-drop-target',!!can);
+  clearTouchHover(state);
 }
 function scrollTouchEdge(state,time) {
   state.scrollFrame=0;
@@ -278,10 +271,21 @@ function queueTouchScroll(state) {
   state.scrollFrame=requestAnimationFrame(time=>scrollTouchEdge(state,time));
 }
 
-function moveTouchGhost(state) {
+function moveDragGhost(state,rotated) {
   if (!state.ghost) return;
-  state.ghost.style.left=(state.lastX-state.grabX)+'px';
-  state.ghost.style.top=(state.lastY-state.grabY)+'px';
+  const angle=(Number(rotated)-Number(!!dragging.item.at.rotated))*90;
+  state.ghost.style.transform='translate3d('+state.lastX+'px,'+state.lastY+'px,0) rotate('+angle+'deg) translate('+(-state.grabX)+'px,'+(-state.grabY)+'px)';
+}
+
+function acceptsWarehouseDrop(area) {
+  if (dragging.tabChecks.has(area)) return dragging.tabChecks.get(area);
+  const {item,definition}=dragging;
+  const valid=item.at.area!==area && !(item.at.slot && hasContents(item))
+    && canPlaceInArea(definition,area,data.secureAllowed,item.at,data.warehouses)
+    && (!!firstFree(data.state.items,defs,item,area,dragging.rotated,getGrid)
+      || !!firstFree(data.state.items,defs,item,area,!dragging.rotated,getGrid));
+  dragging.tabChecks.set(area,valid);
+  return valid;
 }
 function startTouchDrag(state) {
   if (touchDrag!==state || state.active) return;
@@ -304,27 +308,32 @@ function startTouchDrag(state) {
   state.grabX=Math.max(0,Math.min(state.startX-rect.left,rect.width-1));
   state.grabY=Math.max(0,Math.min(state.startY-rect.top,rect.height-1));
   dragging={
-    item,definition,button:state.button,slotChecks:new Map(),
+    item,definition,button:state.button,slotChecks:new Map(),tabChecks:new Map(),rotated:!!item.at.rotated,
     grabX:Math.floor(state.grabX/rect.width*width),
     grabY:Math.floor(state.grabY/rect.height*height),
     touch:state
   };
   state.button.classList.add('dragging');
-  suppressClickUntil=Date.now()+600;
-  const ghost=state.button.cloneNode(true);
-  ghost.classList.add('inv-touch-ghost');
-  ghost.removeAttribute('data-instance');
+  suppressClickUntil=Date.now()+(state.isTouch ? 600 : 80);
+  const ghost=element('div','inv-drag-icon');
   ghost.setAttribute('aria-hidden','true');
   ghost.style.width=rect.width+'px';
   ghost.style.height=rect.height+'px';
-  ghost.style.setProperty('--inv-cell-size',getComputedStyle(state.button).getPropertyValue('--inv-cell-size'));
-  ghost.style.left=(state.startX-state.grabX)+'px';
-  ghost.style.top=(state.startY-state.grabY)+'px';
+  const icon=state.button.querySelector('img');
+  if (icon) ghost.append(icon.cloneNode());
+  if (icon?.classList.contains('inv-rotated')) {
+    ghost.style.setProperty('--icon-width',rect.height+'px');
+    ghost.style.setProperty('--icon-height',rect.width+'px');
+  }
   document.body.append(ghost);
   state.ghost=ghost;
   document.body.classList.add('inv-touch-dragging');
-  try { navigator.vibrate?.(12); } catch {}
-  moveTouchGhost(state);
+  for (const tab of document.querySelectorAll('#inventory-screen [data-warehouse-tab]')) {
+    tab.dataset.warehouseDrop=acceptsWarehouseDrop(tab.dataset.warehouseTab) ? 'allowed' : 'blocked';
+  }
+  if (state.isTouch) {
+    try { navigator.vibrate?.(12); } catch {}
+  }
   updateTouchTarget(state,state.lastX,state.lastY);
   queueTouchScroll(state);
 }
@@ -337,18 +346,17 @@ function handleTouchMove(event,state) {
     const dy=Math.abs(event.clientY-state.startY);
     if (Math.max(dx,dy)<TOUCH_DRAG_SLOP) return;
     lastTouchTap=undefined;
-    if (dx>dy) startTouchDrag(state);
+    if (!state.isTouch || dx>dy) startTouchDrag(state);
     else cancelTouchDrag();
     return;
   }
   event.preventDefault();
-  moveTouchGhost(state);
   updateTouchTarget(state,event.clientX,event.clientY);
   queueTouchScroll(state);
 }
 function handleTouchEnd(event,state) {
   if (event.pointerId!==state.id) return;
-  if (event.type==='pointercancel') {
+  if (event.type==='pointercancel' || $('inventory-screen').hidden) {
     lastTouchTap=undefined;
     finishDrag();
     return;
@@ -357,11 +365,13 @@ function handleTouchEnd(event,state) {
   state.lastY=event.clientY;
   if (!state.active) {
     cancelTouchDrag();
-    suppressClickUntil=Date.now()+600;
-    if (!state.menuOpened) tapTouchItem(state);
+    if (state.isTouch) {
+      suppressClickUntil=Date.now()+600;
+      if (!state.menuOpened) tapTouchItem(state);
+    }
     return;
   }
-  suppressClickUntil=Date.now()+600;
+  suppressClickUntil=Date.now()+(state.isTouch ? 600 : 80);
   const item=dragging?.item;
   const target=touchDropTarget(event.clientX,event.clientY);
   if (item && target?.kind==='grid' && target.block) {
@@ -375,12 +385,11 @@ function handleTouchEnd(event,state) {
     else message('该装备槽与物品类型不匹配。');
   } else if (item && target?.kind==='tab') {
     const area=target.node.dataset.warehouseTab;
-    const can=!pending && item.at.area!==area
-      && canPlaceInArea(dragging.definition,area,data.secureAllowed,item.at,data.warehouses);
-    if (can) {
+    if (!pending && acceptsWarehouseDrop(area)) {
       const id=item.id;
+      const draggingRotation=dragging.rotated;
       finishDrag();
-      void act({kind:'storeInWarehouse',area,id},'已存入'+warehouseLabel(area)+'。');
+      void act({kind:'storeInWarehouse',area,id,rotated:draggingRotation},'已存入'+warehouseLabel(area)+'。');
       return;
     }
   }
@@ -388,7 +397,10 @@ function handleTouchEnd(event,state) {
 }
 function quickUseItem(item) {
   closeCard();
-  if (!dragging) void act({kind:'quickUse',id:item.id,area:activeWarehouse},result=>result.itemAction==='equip' ? '已装备。' : '已转移。');
+  if (dragging || pending) return;
+  closeItemMenu();
+  if (defs.get(item.item)?.type==='expansion') openExpansionManager();
+  else void act({kind:'quickUse',id:item.id,area:activeWarehouse},result=>result.itemAction==='equip' ? '已装备。' : '已转移。');
 }
 
 function tapTouchItem({button,item}) {
@@ -406,72 +418,46 @@ function tapTouchItem({button,item}) {
 }
 
 function beginTouchPress(event,button,item,showMenu) {
-  if (!TOUCH_DRAG_ENABLED || pending || $('inventory-screen').hidden) return;
-  if (event.pointerType==='mouse' || !event.isPrimary || event.button!==0) return;
+  const isTouch=event.pointerType!=='mouse';
+  if ((isTouch && !TOUCH_DRAG_ENABLED) || pending || $('inventory-screen').hidden) return;
+  if (!event.isPrimary || event.button!==0) return;
   cancelTouchDrag();
   clearTimeout(detailTimer);
   const state={
-    id:event.pointerId,button,item,
+    id:event.pointerId,button,item,isTouch,
     startX:event.clientX,startY:event.clientY,
     lastX:event.clientX,lastY:event.clientY,
     timer:0,scrollFrame:0,active:false,ghost:null,grabX:0,grabY:0,
-    hoverGrid:null,hoverSlot:null,hoverTab:null
+    hoverGrid:null,hoverSlot:null
   };
   state.preventScroll=ev=>{ if (state.active && ev.cancelable) ev.preventDefault(); };
   state.onMove=event=>handleTouchMove(event,state);
   state.onEnd=event=>handleTouchEnd(event,state);
-  state.timer=setTimeout(()=>{
+  if (isTouch) state.timer=setTimeout(()=>{
     if (!button.isConnected || pending || $('inventory-screen').hidden) return;
     lastTouchTap=undefined;
     state.menuOpened=true;
     showMenu(state.lastX,state.lastY);
   },TOUCH_MENU_DELAY);
   touchDrag=state;
-  document.addEventListener('touchmove',state.preventScroll,{passive:false});
+  if (isTouch) document.addEventListener('touchmove',state.preventScroll,{passive:false});
   window.addEventListener('pointermove',state.onMove,{passive:false});
   window.addEventListener('pointerup',state.onEnd);
   window.addEventListener('pointercancel',state.onEnd);
 }
 function attachItem(button,item) {
   button.dataset.instance=item.id;
-  button.draggable=true;
+  const expansion=defs.get(item.item).type==='expansion';
   const equippable=!wornSlots.includes(item.at.slot)&&wornSlots.some(slot=>slots[slot][1]===defs.get(item.item).type);
   const showMenu=bindItemMenu(button,()=>[
-    ...(equippable ? [{id:'equip',disabled:pending,run:()=>act({kind:'equip',id:item.id},'已装备。')}] : []),
+    ...(expansion || equippable ? [{id:'equip',disabled:pending,run:()=>expansion
+      ? openExpansionManager() : act({kind:'equip',id:item.id},'已装备。')}] : []),
     {id:'transfer',disabled:pending,run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')}
   ],{beforeOpen:closeCard});
-  button.addEventListener('dragstart',event=>{
-    if (touchDrag) {
-      event.preventDefault();
-      return;
-    }
-    if (pending) {
-      event.preventDefault();
-      return;
-    }
-    const definition=defs.get(item.item);
-    closeCard();
-    closeItemMenu();
-    const rect=button.getBoundingClientRect();
-    const [width,height]=itemSize(definition,item.at.rotated);
-    const offsetX=Math.max(0,Math.min(event.clientX-rect.left,rect.width-1));
-    const offsetY=Math.max(0,Math.min(event.clientY-rect.top,rect.height-1));
-    dragging={
-      item,definition,button,slotChecks:new Map(),
-      grabX:Math.floor(offsetX/rect.width*width),
-      grabY:Math.floor(offsetY/rect.height*height)
-    };
-    event.dataTransfer.effectAllowed='move';
-    event.dataTransfer.setData('text/plain',item.id);
-    event.dataTransfer.setDragImage(button,offsetX,offsetY);
-    requestAnimationFrame(()=>{
-      if (dragging?.item===item) button.classList.add('dragging');
-    });
-  });
-  button.addEventListener('dragend',finishDrag);
+  button.addEventListener('dragstart',event=>event.preventDefault());
   button.addEventListener('pointerdown',event=>beginTouchPress(event,button,item,showMenu));
   button.addEventListener('contextmenu',event=>{
-    if (touchDrag?.button!==button) return;
+    if (!touchDrag?.isTouch || touchDrag.button!==button) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   },true);
@@ -529,30 +515,6 @@ function placeholderImage(slot) {
   image.draggable=false;
   return image;
 }
-function slotDropHandlers(button,slot) {
-  button.addEventListener('dragover',event=>{
-    if (!dragging) return;
-    event.preventDefault();
-    if (!button.matches('.inv-drop-ok,.inv-drop-no')) clearDropMarkers();
-    const valid=slotAccepts(slot);
-    event.dataTransfer.dropEffect=valid ? 'move' : 'none';
-    button.classList.toggle('inv-drop-ok',valid);
-    button.classList.toggle('inv-drop-no',!valid);
-  });
-  button.addEventListener('dragleave',event=>{
-    if (event.relatedTarget && !button.contains(event.relatedTarget)) clearSlotMarker(button);
-  });
-  button.addEventListener('drop',event=>{
-    if (!dragging) return;
-    event.preventDefault();
-    const item=dragging.item;
-    const valid=slotAccepts(slot);
-    clearSlotMarker(button);
-    if (valid) moveTo(item,{slot});
-    else message('该装备槽与物品类型不匹配。');
-  });
-}
-
 function equip(slot) {
   const [label]=slots[slot];
   const item=data.state.items.find(entry=>entry.at.slot===slot);
@@ -576,7 +538,6 @@ function equip(slot) {
       button.append(lockIcon());
     }
   }
-  slotDropHandlers(button,slot);
   return button;
 }
 
@@ -599,26 +560,16 @@ function containerTile(area) {
     if (image) tile.append(image);
     else tile.append(element('span','inv-empty','＋'));
   }
-  slotDropHandlers(tile,area);
   return tile;
 }
 
 function gridTarget(marker,area,block,event) {
-  const {width,height,cellX,cellY}=block;
   const rect=marker.getBoundingClientRect();
   const cell=marker.firstElementChild.getBoundingClientRect();
   const hoverX=Math.floor((event.clientX-rect.left)/cell.width);
   const hoverY=Math.floor((event.clientY-rect.top)/cell.height);
-  if (hoverX<0 || hoverY<0 || hoverX>=width || hoverY>=height) return null;
-  const x=hoverX-dragging.grabX;
-  const y=hoverY-dragging.grabY;
-  const [itemWidth,itemHeight]=itemSize(dragging.definition,dragging.item.at.rotated);
-  const at={area,x:cellX+x,y:cellY+y,rotated:!!dragging.item.at.rotated};
-  let valid=x>=0 && y>=0 && x+itemWidth<=width && y+itemHeight<=height
-    && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses)
-    && fits(data.state.items,defs,dragging.item,at,getGrid);
-  if (dragging.item.at.slot && dragging.definition.grid && hasContents(dragging.item)) valid=false;
-  return {x,y,width:itemWidth,height:itemHeight,at,valid};
+  return gridDragTarget(data.state.items,defs,dragging,area,block,hoverX,hoverY,data.secureAllowed,
+    {getGrid,warehouses:data.warehouses});
 }
 function showGridMarker(marker,target) {
   if (dropMarker?.parentNode!==marker) {
@@ -695,26 +646,6 @@ function gridPart(area,grid,block) {
     attachItem(tile,item);
     marker.append(tile);
   }
-  marker.addEventListener('dragover',event=>{
-    if (!dragging) return;
-    event.preventDefault();
-    const target=gridTarget(marker,area,block,event);
-    event.dataTransfer.dropEffect=target?.valid ? 'move' : 'none';
-    if (target) showGridMarker(marker,target);
-    else clearDropMarkers();
-  });
-  marker.addEventListener('dragleave',event=>{
-    if (dropMarker?.parentNode===marker && event.relatedTarget && !marker.contains(event.relatedTarget)) clearDropMarkers();
-  });
-  marker.addEventListener('drop',event=>{
-    if (!dragging) return;
-    event.preventDefault();
-    const item=dragging.item;
-    const target=gridTarget(marker,area,block,event);
-    clearDropMarkers();
-    if (target?.valid) moveTo(item,target.at);
-    else message('这里摆放不下。');
-  });
   return marker;
 }
 
@@ -806,23 +737,6 @@ function warehouseButton(area) {
     activeWarehouse=area;
     closeCard();
     renderWarehouse();
-  });
-  const canDrop=()=>!pending && dragging && dragging.item.at.area!==area
-    && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses);
-  button.addEventListener('dragover',event=>{
-    if (!canDrop()) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect='move';
-    button.classList.add('is-drop-target');
-  });
-  button.addEventListener('dragleave',()=>button.classList.remove('is-drop-target'));
-  button.addEventListener('drop',event=>{
-    button.classList.remove('is-drop-target');
-    if (!canDrop()) return;
-    event.preventDefault();
-    const {id}=dragging.item;
-    finishDrag();
-    void act({kind:'storeInWarehouse',area,id},'已存入'+warehouseLabel(area)+'。');
   });
   return button;
 }
@@ -1119,15 +1033,7 @@ function panel(area) {
     },0);
     const capacity=grid.pattern ? grid.pattern.join('').replaceAll('.','').length : grid.columns*grid.rows;
     actions.append(element('span','depot-bar-count',used+'/'+capacity));
-    if (area===mainWarehouse) {
-      const upgrade=element('button','depot-icon-button inv-upgrade',grid.rows>=warehouseMaxRows?'已满级':'升级');
-      upgrade.type='button';
-      upgrade.disabled=grid.rows>=warehouseMaxRows;
-      upgrade.title=upgrade.disabled?'仓库已升至上限':'增加 '+Math.min(warehouseUpgradeRows,warehouseMaxRows-grid.rows)+' 行';
-      upgrade.setAttribute('aria-label',title+upgrade.textContent);
-      upgrade.addEventListener('click',()=>act({kind:'upgradeWarehouse',area},title+'已升级。'));
-      actions.append(upgrade);
-    }
+
   }
   if (actions.childElementCount) bar.append(actions);
   const layout=element('div','inv-compartment-body');
@@ -1326,6 +1232,7 @@ function openCard(item,anchor) {
     media.append(element('div','depot-detail-weight',definition.source.weight+' kg'));
   }
   const body=element('div','depot-detail-body');
+  body.append(element('p','depot-detail-description',itemDescription(definition)));
   const content=cardContent(definition);
   body.append(element('div','depot-detail-section',content.title));
   const facts=element('dl','depot-detail-facts');
@@ -1423,12 +1330,13 @@ async function act(action,success) {
   const previous=data;
   const moving=action.kind==='move';
   const sorting=action.kind==='sortWarehouse';
-  const market=!moving&&!sorting&&!['upgradeWarehouse','storeInWarehouse'].includes(action.kind);
+  const market=!moving&&!sorting&&!['upgradeWarehouse','downgradeWarehouse','storeInWarehouse'].includes(action.kind);
   const preview=moving && action.area && data.state.items.find(item=>item.id===action.id);
   let previewItems;
   if (preview) {
     const {area,x,y,rotated}=action;
-    previewItems=data.state.items.map(item=>item===preview ? {...item,at:{area,x,y,rotated}} : item);
+    const plan=gridMovePlan(data.state.items,defs,preview,{area,x,y,rotated},data.secureAllowed,{getGrid,warehouses:data.warehouses});
+    previewItems=data.state.items.map(item=>plan?.has(item.id) ? {...item,at:plan.get(item.id)} : item);
     data={...data,state:{...data.state,items:previewItems}};
     render({market:false});
   }
@@ -1445,8 +1353,7 @@ async function act(action,success) {
     if (sorting) {
       warehouseScroll.clear();
       const body=$('inventory-warehouse').querySelector('.inv-compartment-body');
-      body.scrollTop=0;
-      body.scrollLeft=0;
+      if (body) body.scrollTo(0,0);
     }
     if (success) message(typeof success==='function' ? success(result) : success);
     return result;
@@ -1469,9 +1376,36 @@ function moveTo(item,target) {
   void act({kind:'move',id:item.id,...target},'');
 }
 
-document.addEventListener('dragover',event=>{
-  if (dragging && !event.target.closest('#inventory-screen .inv-grid, #inventory-screen [data-slot]')) clearDropMarkers();
+document.addEventListener('keydown',event=>{
+  if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || $('inventory-screen').hidden
+    || event.target.closest('input,textarea,select,[contenteditable],dialog[open]') || document.querySelector('dialog[open]')) return;
+  const key=event.key.toLowerCase();
+  if (dragging && key==='escape') finishDrag();
+  else if (dragging && key==='r' && dragging.item.at.area) {
+    event.preventDefault();
+    dragging.rotated=!dragging.rotated;
+    const state=dragging.touch;
+    updateTouchTarget(state,state.lastX,state.lastY);
+  } else if (!dragging && key==='f') {
+    const hovered=$('inventory-screen').querySelector('[data-instance]:hover');
+    const item=data?.state.items.find(entry=>entry.id===hovered?.dataset.instance);
+    if (!item) return;
+    event.preventDefault();
+    quickUseItem(item);
+  }
 });
+window.addEventListener('blur',finishDrag);
+
+export async function resizeMainWarehouse(grow) {
+  if (!await openInventory()) return;
+  return act({kind:grow ? 'upgradeWarehouse' : 'downgradeWarehouse',area:mainWarehouse},
+    grow ? '主仓库增加了 3 行。' : '主仓库减少了 3 行。');
+}
+
+export async function enterInventory(autoSort) {
+  const loaded=await openInventory();
+  if (loaded && autoSort && !$('inventory-screen').hidden) await act({kind:'sortWarehouse'});
+}
 
 export function openInventory() {
   if (loading) return loading;
@@ -1483,6 +1417,7 @@ export function openInventory() {
       if (!data || latest.state.revision>=data.state.revision) data=latest;
       render();
       message('');
+      return true;
     }catch{message('仓库加载失败，切换界面后重试。');}
     finally{loading=undefined;}
   })();

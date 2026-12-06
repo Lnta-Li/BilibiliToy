@@ -6,7 +6,7 @@ import {
   defaultWarehouses, storageWarehouses, inventoryGrid, warehouseUpgradeRows, warehouseMaxRows,
   canPlaceInArea, containerBlocks, transferTypes,
   defaultQualityColors, defaultContainerGap, defaultItemGap, defaultMobileItemGap, defaultItemHover, defaultTransferRules,
-  marketOrderLimit, currencyName, isWeapon, relocate, validInventory
+  marketOrderLimit, currencyName, isWeapon, relocate, validInventory, warehouseSortSettings
 } from './public/inventory-model.js';
 import {createOrderBook,listingLimit,marketCatalog,priceBounds} from './market.mjs';
 import {createInventoryActions} from './inventory-actions.mjs';
@@ -86,18 +86,39 @@ function definition(input,id) {
   };
 }
 
-const equipmentTypes=['helmet','armor','rig','backpack','secure'];
 const expansionTemplates=[
-  ['weapons','武器扩容箱',6,5,2,['rifle','sidearm','melee','attachment']],
-  ['equipment-small','初级装备箱',4,4,1,equipmentTypes],
-  ['equipment-medium','中级装备箱',6,5,2,equipmentTypes],
-  ['equipment-large','高级装备箱',8,6,3,equipmentTypes],
-  ['ammo','弹药扩容箱',5,4,1,['ammunition']],
-  ['medical','药品扩容箱',5,4,1,['medicine','repair','supply']],
-  ['keys','钥匙卡扩容箱',4,3,1,['key']],
-  ['collectibles','收集品扩容箱',5,4,1,['collectible','mandel']]
-].map(([id,name,columns,rows,grade,allowedTypes])=>definition({name,type:'expansion',
-  width:2,height:2,value:grade*15000,grade,grid:{columns,rows},allowedTypes},'expansion-'+id));
+  {id:'expansion-weapons',name:'初级武器箱',width:2,height:2,value:329000,grade:4,columns:9,rows:4,image:'media/items/reference/20010010001.webp',allowedTypes:['rifle','sidearm','melee','attachment']},
+  {id:'expansion-df-20010020001',name:'中级武器箱',width:2,height:2,value:1927800,grade:4,columns:9,rows:6,image:'media/items/reference/20010020001.webp',allowedTypes:['rifle','sidearm','melee','attachment']},
+  {id:'expansion-df-20010030001',name:'高级武器箱',width:3,height:2,value:3304800,grade:5,columns:9,rows:8,image:'media/items/reference/20010030001.webp',allowedTypes:['rifle','sidearm','melee','attachment']},
+  {id:'expansion-df-20010040001',name:'黄金武器箱',width:3,height:3,value:10080000,grade:6,columns:9,rows:20,image:'media/items/reference/20010040001.webp',allowedTypes:['rifle','sidearm','melee','attachment']},
+  {id:'expansion-df-20010050001',name:'G.T.I武器箱',width:3,height:3,value:5508000,grade:6,columns:9,rows:12,image:'media/items/reference/20010050001.webp',allowedTypes:['rifle','sidearm','melee','attachment']},
+  {id:'expansion-equipment-small',name:'初级装备箱',width:2,height:2,value:160000,grade:4,columns:9,rows:5,image:'media/items/reference/20020010001.webp',allowedTypes:['helmet','armor','rig','backpack','secure']},
+  {id:'expansion-equipment-medium',name:'中级装备箱',width:2,height:2,value:1530900,grade:4,columns:9,rows:6,image:'media/items/reference/20020020001.webp',allowedTypes:['helmet','armor','rig','backpack','secure']},
+  {id:'expansion-equipment-large',name:'高级装备箱',width:3,height:2,value:2624400,grade:5,columns:9,rows:8,image:'media/items/reference/20020030001.webp',allowedTypes:['helmet','armor','rig','backpack','secure']},
+  {id:'expansion-df-20020040001',name:'G.T.I装备箱',width:3,height:3,value:5103000,grade:6,columns:9,rows:14,image:'media/items/reference/20020040001.webp',allowedTypes:['helmet','armor','rig','backpack','secure']},
+  {id:'expansion-df-20030010000',name:'新手材料箱',width:2,height:2,value:165375,grade:2,columns:9,rows:2,image:'media/items/reference/20030010000.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-collectibles',name:'初级材料箱',width:2,height:2,value:826875,grade:3,columns:9,rows:4,image:'media/items/reference/20030010001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20030020001',name:'中级材料箱',width:2,height:2,value:1736438,grade:4,columns:9,rows:6,image:'media/items/reference/20030020001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20030030001',name:'高级材料箱',width:3,height:2,value:3720938,grade:5,columns:9,rows:10,image:'media/items/reference/20030030001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20030040001',name:'G.T.I材料箱',width:3,height:3,value:6615000,grade:6,columns:9,rows:16,image:'media/items/reference/20030040001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20030050001',name:'高级藏品箱',width:3,height:2,value:4975425,grade:6,columns:9,rows:12,image:'media/items/reference/20030050001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20030060001',name:'中级藏品箱',width:2,height:2,value:1934888,grade:5,columns:9,rows:6,image:'media/items/reference/20030060001.webp',allowedTypes:['collectible','mandel']},
+  {id:'expansion-df-20090010001',name:'初级物品箱',width:2,height:2,value:5468000,grade:4,columns:9,rows:16,image:'media/items/reference/20090010001.webp',allowedTypes:['rifle','sidearm','melee','helmet','armor','rig','backpack','secure','medicine','ammunition','attachment','supply','key','repair','mandel','collectible']},
+  {id:'expansion-df-20090020001',name:'中级物品箱',width:3,height:2,value:15120000,grade:5,columns:9,rows:20,image:'media/items/reference/20090020001.webp',allowedTypes:['rifle','sidearm','melee','helmet','armor','rig','backpack','secure','medicine','ammunition','attachment','supply','key','repair','mandel','collectible']},
+  {id:'expansion-df-20090030001',name:'高级物品箱',width:3,height:2,value:6415200,grade:5,columns:9,rows:8,image:'media/items/reference/20090030001.webp',allowedTypes:['rifle','sidearm','melee','helmet','armor','rig','backpack','secure','medicine','ammunition','attachment','supply','key','repair','mandel','collectible']},
+  {id:'expansion-df-20090040001',name:'G.T.I物品箱',width:3,height:3,value:8910000,grade:6,columns:9,rows:10,image:'media/items/reference/20090040001.webp',allowedTypes:['rifle','sidearm','melee','helmet','armor','rig','backpack','secure','medicine','ammunition','attachment','supply','key','repair','mandel','collectible']},
+  {id:'expansion-df-20090050001',name:'高级权限物品箱',width:3,height:3,value:0,grade:1,columns:9,rows:4,image:'media/items/reference/20090050001.webp',allowedTypes:['rifle','sidearm','melee','helmet','armor','rig','backpack','secure','medicine','ammunition','attachment','supply','key','repair','mandel','collectible']},
+  {id:'expansion-df-20100010001',name:'配件箱',width:2,height:2,value:313000,grade:5,columns:9,rows:6,image:'media/items/reference/20100010001.webp',allowedTypes:['attachment']},
+  {id:'expansion-ammo',name:'初级弹药箱',width:2,height:2,value:499500,grade:3,columns:9,rows:4,image:'media/items/reference/20120010001.webp',allowedTypes:['ammunition']},
+  {id:'expansion-df-20120020001',name:'高级弹药箱',width:3,height:2,value:1798200,grade:5,columns:9,rows:8,image:'media/items/reference/20120020001.webp',allowedTypes:['ammunition']},
+  {id:'expansion-df-20120030001',name:'隐秘协议弹药箱',width:2,height:2,value:299700,grade:2,columns:9,rows:3,image:'media/items/reference/20120030001.webp',allowedTypes:['ammunition']},
+  {id:'expansion-medical',name:'初级医药箱',width:2,height:2,value:624375,grade:3,columns:9,rows:4,image:'media/items/reference/20130010001.webp',allowedTypes:['medicine','supply','repair']},
+  {id:'expansion-df-20130020001',name:'高级医药箱',width:3,height:2,value:2247750,grade:5,columns:9,rows:8,image:'media/items/reference/20130020001.webp',allowedTypes:['medicine','supply','repair']},
+  {id:'expansion-keys',name:'钥匙箱',width:2,height:2,value:593000,grade:5,columns:9,rows:5,image:'media/items/reference/20140010001.webp',allowedTypes:['key']},
+  {id:'expansion-df-20150010001',name:'初级档案箱',width:2,height:2,value:945000,grade:3,columns:9,rows:4,image:'media/items/reference/20150010001.webp',allowedTypes:['collectible']},
+  {id:'expansion-df-20200000001',name:'高级钓鱼箱',width:3,height:2,value:3720938,grade:5,columns:9,rows:10,image:'media/items/reference/20200000001.webp',allowedTypes:['collectible','mandel']},
+].map(({id,name,width,height,value,grade,columns,rows,image,allowedTypes})=>definition({
+  name,type:'expansion',width,height,value,grade,image,grid:{columns,rows},allowedTypes},id));
 
 function mergeMainStorage(state,defs,removed=new Set()) {
   const {warehouseOrder,warehouseUpgrades,...rest}=state;
@@ -110,8 +131,8 @@ function mergeMainStorage(state,defs,removed=new Set()) {
     || item.at.slot && definition.type==='expansion');
   const base=defaultWarehouses.main.grid;
   const maxPackingRows=stored.reduce((rows,{definition})=>rows+Math.max(definition.width,definition.height),0);
-  const positions=packWarehouse(stored,{...base,rows:Math.max(base.rows,maxPackingRows)},mainWarehouse,false);
-  if (!positions) throw new Error('旧库存中有物品无法放入主仓库。');
+  const positions=packWarehouse(stored,{...base,rows:Math.max(base.rows,maxPackingRows)},mainWarehouse,false,true);
+  if (positions.size!==stored.length) throw new Error('旧库存中有物品无法放入主仓库。');
   let needed=base.rows;
   for (const {item,definition} of stored) {
     const at=positions.get(item.id);
@@ -184,13 +205,12 @@ function editExpansion(state,defs,action,warehouses,getGrid) {
   item.at={slot};
 }
 
-const warehouseTypeOrder=new Map(Object.keys(types).map((type,index)=>[type,index]));
 const warehouseNames=new Intl.Collator('zh-CN',{numeric:true});
 
-function packWarehouse(entries,grid,area,turnFirst) {
+function packWarehouse(entries,grid,area,turnFirst,ordered=false) {
   const occupied=new Uint16Array(grid.rows);
   const locations=new Map();
-  let nextCell=0;
+  let firstCell=0;
   for (const {item,definition} of entries) {
     const current=!!item.at.rotated;
     const preferred=turnFirst ? !current : current;
@@ -200,7 +220,7 @@ function packWarehouse(entries,grid,area,turnFirst) {
       return {width,height,rotated,mask:(1<<width)-1};
     });
     let target;
-    search: for (let cell=nextCell;cell<grid.rows*grid.columns;cell++) {
+    search: for (let cell=firstCell;cell<grid.rows*grid.columns;cell++) {
       const y=Math.floor(cell/grid.columns);
       const x=cell%grid.columns;
       for (const {width,height,rotated,mask} of footprints) {
@@ -215,28 +235,43 @@ function packWarehouse(entries,grid,area,turnFirst) {
         if (rows.some(row=>row&columns)) continue;
         for (let row=0;row<rows.length;row++) rows[row]|=columns;
         target={area,x,y,rotated};
-        nextCell=cell+1;
+        if (ordered) firstCell=cell+1;
         break search;
       }
     }
-    if (!target) return null;
-    locations.set(item.id,target);
+    if (target) locations.set(item.id,target);
   }
   return locations;
 }
 
-function sortWarehouse(items,defs,area,getGrid) {
-  const grid=getGrid(items,defs,area);
-  const entries=items.filter(item=>item.at.area===area).map(item=>({item,definition:defs.get(item.item)}));
-  entries.sort((a,b)=>warehouseTypeOrder.get(a.definition.type)-warehouseTypeOrder.get(b.definition.type)
-    || b.definition.value-a.definition.value
+function sortWarehouses(items,defs,warehouses,getGrid,preferences) {
+  const {mode,direction,order}=warehouseSortSettings(preferences);
+  const areas=Object.keys(warehouses).filter(area=>area!==mainWarehouse)
+    .sort((a,b)=>warehouses[a].allowed.length-warehouses[b].allowed.length);
+  areas.push(mainWarehouse);
+  const entries=items.filter(item=>Object.hasOwn(warehouses,item.at.area))
+    .map(item=>({item,definition:defs.get(item.item)}));
+  entries.sort((a,b)=>(mode==='type' ? order.indexOf(a.definition.type)-order.indexOf(b.definition.type) : 0)
+    || (direction==='asc' && mode==='value' ? 1 : -1)*(a.definition.value-b.definition.value)
     || warehouseNames.compare(a.definition.name,b.definition.name)
     || a.item.id.localeCompare(b.item.id));
-  const locations=packWarehouse(entries,grid,area,false) ?? packWarehouse(entries,grid,area,true);
-  if (!locations) throw new Error('仓库太满，无法按类型排齐。物品位置已保留。');
-  const arranged=items.map(item=>locations.has(item.id) ? {...item,at:locations.get(item.id)} : item);
-  if (!validInventory(arranged,defs,getGrid)) throw new Error('无法整理仓库，请刷新后重试。');
-  return arranged;
+  for (const turnFirst of [false,true]) {
+    const locations=new Map();
+    for (const area of areas) {
+      const eligible=entries.filter(({item,definition})=>!locations.has(item.id)
+        && canPlaceInArea(definition,area,undefined,item.at,warehouses));
+      for (const [id,at] of packWarehouse(eligible,getGrid(items,defs,area),area,turnFirst)) locations.set(id,at);
+    }
+    if (locations.size!==entries.length) continue;
+    for (const area of areas) {
+      const assigned=entries.filter(({item})=>locations.get(item.id).area===area);
+      const ordered=packWarehouse(assigned,getGrid(items,defs,area),area,turnFirst,true);
+      if (ordered.size===assigned.length) for (const [id,at] of ordered) locations.set(id,at);
+    }
+    const arranged=items.map(item=>locations.has(item.id) ? {...item,at:locations.get(item.id)} : item);
+    if (validInventory(arranged,defs,getGrid)) return arranged;
+  }
+  throw new Error('仓库空间不足，整理未完成。');
 }
 
 export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=Math.random}={}) {
@@ -550,26 +585,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       return {status:200,...style()};
     },
     read(visitor) {return transaction(()=>payload(entry(visitor),visitor));},
-    importTestSave(visitor,test) {
-      return transaction(()=>{
-        if (!test || !Array.isArray(test.items) || !Number.isSafeInteger(test.balance) || test.balance<0) {
-          return {status:400,error:'测试存档格式无效。'};
-        }
-        const state=entry(visitor);
-        const defs=index();
-        if (test.items.some(unit=>!unit?.at || isExpansionSlot(unit.at.slot) || isExpansionSlot(unit.at.area))) {
-          return {status:400,error:'测试存档只能导入未安装的扩容箱。'};
-        }
-        const items=test.items.map(unit=>({...unit,id:randomUUID(),at:{...unit.at}}));
-        let next;
-        try {next=mergeMainStorage({...state,items,balance:test.balance,revision:state.revision+1},defs);}
-        catch(error) {return {status:400,error:error.message};}
-        for (const group of book.listings(visitor)) book.remove(visitor,group.item);
-        store.run(visitor,JSON.stringify(next));
-        return {status:200,...payload(next,visitor),imported:{items:items.length,balance:test.balance}};
-      });
-    },
-    act(visitor,action,{secureAutoValue}={}) {
+    act(visitor,action,{secureAutoValue,warehouseSort}={}) {
       return transaction(()=>{
         const state=entry(visitor);
         if (!action || action.revision!==state.revision) return {status:409,error:'库存已变化，请重新操作。',...payload(state,visitor)};
@@ -586,9 +602,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
             itemAction=createInventoryActions({rules,secureAutoValue,getGrid,warehouses,outsideAreas,preferredArea:action.area})[action.kind](state.items,defs,action.id);
           }
           else if (action.kind==='sortWarehouse') {
-            let arranged=state.items;
-            for (const area of outsideAreas) arranged=sortWarehouse(arranged,defs,area,getGrid);
-            state.items=arranged;
+            state.items=sortWarehouses(state.items,defs,warehouses,getGrid,warehouseSort);
           }
           else if (action.kind==='upgradeWarehouse') {
             const {area}=action;
@@ -596,6 +610,13 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
             if (getGrid(state.items,defs,area).rows>=warehouseMaxRows) throw new Error('该仓库已升至上限。');
             const upgrades=state.warehouseUpgrades ?? {};
             state.warehouseUpgrades={...upgrades,[area]:(upgrades[area] ?? 0)+1};
+          }
+          else if (action.kind==='downgradeWarehouse') {
+            const level=state.warehouseUpgrades?.main ?? 0;
+            if (!level) throw new Error('主仓库已是最低等级。');
+            const upgrades={...state.warehouseUpgrades,main:level-1};
+            if (!validInventory(state.items,defs,inventoryGrid(upgrades))) throw new Error('请先清空主仓库底部 3 行。');
+            state.warehouseUpgrades=upgrades;
           }
           else if (['installExpansion','uninstallExpansion','moveExpansion','replaceExpansion'].includes(action.kind)) {
             editExpansion(state,defs,action,warehouses,getGrid);
@@ -607,7 +628,7 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
             if (!canPlaceInArea(defs.get(item.item),area,rules.secureAllowed,item.at,warehouses)) {
               throw new Error('该扩容箱不接收这种物品。');
             }
-            const rotated=!!item.at.rotated;
+            const rotated=typeof action.rotated==='boolean' ? action.rotated : !!item.at.rotated;
             const at=firstFree(state.items,defs,item,area,rotated,getGrid) ?? firstFree(state.items,defs,item,area,!rotated,getGrid);
             if (!at) throw new Error('目标仓库没有足够空间。');
             relocate(state.items,defs,{id:item.id,...at},rules.secureAllowed,{getGrid,warehouses});

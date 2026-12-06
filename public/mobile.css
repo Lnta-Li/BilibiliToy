@@ -503,7 +503,7 @@ html[data-device="mobile"] .depot-detail-row { font-size: 12px; }
 html[data-device="mobile"] .item-action-menu { min-width: 150px; font-size: 13px; }
 html[data-device="mobile"] .item-action-menu button { min-height: 40px; }
 
-html[data-device="mobile"] .game-screen.player-settings-screen {
+html[data-device="mobile"] .game-screen.panel-screen {
   margin: 0;
   padding: 0;
   border: 0;
@@ -517,6 +517,10 @@ html[data-device="mobile"] .settings-layout {
   border-left: 0;
   border-radius: 0;
   font-size: 13px;
+}
+html[data-device="mobile"] .settings-layout--single {
+  grid-template-rows: minmax(0, 1fr);
+  max-width: 100%;
 }
 html[data-device="mobile"] .settings-nav {
   min-height: 0;
@@ -547,18 +551,14 @@ html[data-device="mobile"] .settings-main {
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   gap: 10px;
 }
-html[data-device="mobile"] .settings-page-head { display: none; }
-html[data-device="mobile"] .settings-card-head { padding: 10px 12px; }
-html[data-device="mobile"] .settings-card-head h2 { font-size: 14px; }
-html[data-device="mobile"] .settings-card-head .settings-sub { font-size: 11.5px; }
 html[data-device="mobile"] .settings-card-body { padding: 10px 12px; }
 html[data-device="mobile"] .settings-row { flex-direction: column; align-items: stretch; gap: 8px; }
 html[data-device="mobile"] .settings-field { justify-content: flex-start; }
 html[data-device="mobile"] .settings-field input { flex: 1 1 auto; width: auto; min-width: 0; height: 36px; font-size: 14px; }
 html[data-device="mobile"] .settings-field span { flex: none; white-space: nowrap; }
-html[data-device="mobile"] .settings-card-foot { padding: 8px 12px; }
-html[data-device="mobile"] .settings-save { height: 36px; min-height: 36px; padding: 0 14px; font-size: 12.5px; }
-html[data-device="mobile"] .settings-debug-status { font-size: 11.5px; }
+html[data-device="mobile"] .settings-foot { padding: 8px 0 10px; }
+html[data-device="mobile"] .settings-save,
+html[data-device="mobile"] .settings-danger { height: 36px; min-height: 36px; padding: 0 14px; font-size: 12.5px; }
 
 /* 触摸拖拽 */
 html[data-device="mobile"] .inv-tile,
@@ -920,8 +920,7 @@ html[data-device="mobile"] .game-screen p { line-height: 1.65; }
   html[data-device="mobile"] .settings-nav { padding: 3px; }
   html[data-device="mobile"] .settings-tab { height: 28px; }
   html[data-device="mobile"] .settings-main { padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); gap: 7px; }
-  html[data-device="mobile"] .settings-card-head { padding: 7px 10px; }
   html[data-device="mobile"] .settings-card-body { padding: 7px 10px; }
-  html[data-device="mobile"] .settings-card-foot { padding: 6px 10px; }
-  html[data-device="mobile"] .settings-save { height: 32px; min-height: 32px; }
+  html[data-device="mobile"] .settings-save,
+  html[data-device="mobile"] .settings-danger { height: 32px; min-height: 32px; }
 }

@@ -96,6 +96,47 @@ export function inventoryGrid(upgrades={}) {
 export const pockets = {columns:5,rows:1,pattern:['ABCDE']};
 export const defaultSecureAutoValue = 15000;
 export const transferTypes=Object.keys(types);
+export const defaultWarehouseSort={mode:'type',direction:'desc',order:transferTypes,auto:false};
+export function isWarehouseSort(value) {
+  return !!value && ['type','value'].includes(value.mode) && ['asc','desc'].includes(value.direction)
+    && typeof value.auto==='boolean' && Array.isArray(value.order)
+    && value.order.length===transferTypes.length && new Set(value.order).size===transferTypes.length
+    && value.order.every(type=>Object.hasOwn(types,type));
+}
+export function warehouseSortSettings(value) {
+  return isWarehouseSort(value) ? value : defaultWarehouseSort;
+}
+
+const itemUses={
+  rifle:'可装备到主武器槽',sidearm:'可装备到副武器槽',melee:'可装备到近战武器槽',
+  helmet:'可装备到头盔槽，为头部提供防护',armor:'可装备到护甲槽，为躯干提供防护',
+  rig:'穿戴后可在胸挂格内存放物品',backpack:'装备后可在背包格内存放物品',
+  secure:'装备后可存放符合安全箱规则的物品',
+  medicine:'用于治疗或恢复战斗状态',ammunition:'为匹配口径的武器提供弹药',
+  attachment:'用于装配到兼容的武器上',supply:'用于补充行动所需资源',
+  key:'用于开启对应的锁闭区域',repair:'用于恢复防具耐久',
+  mandel:'行动中使用的曼德尔道具',collectible:'可收纳或交易的战利品'
+};
+
+export function itemDescription(definition) {
+  if (definition.description?.trim()) return definition.description.trim();
+  const {name,type,source={},attributes={},grid}=definition;
+  if (type==='expansion') {
+    const capacity=grid.pattern ? grid.pattern.join('').replaceAll('.','').length : grid.columns*grid.rows;
+    const allowed=definition.allowedTypes.map(key=>types[key].label).join('、');
+    return name+'可在扩容箱管理中安装，提供 '+capacity+' 格空间，可存放'+allowed+'。';
+  }
+  const category=source.category || types[type].label;
+  const facts=[];
+  if (source.location) facts.push('适用地点为'+source.location);
+  if (source.caliber) facts.push('口径为 '+source.caliber.replace(/^ammo/i,''));
+  if (source.magazine) facts.push('弹匣容量为 '+source.magazine+' 发');
+  if (attributes.protection) facts.push('防护等级为 '+attributes.protection+' 级');
+  if (attributes.health) facts.push('生命恢复量为 '+attributes.health);
+  if (attributes.stamina) facts.push('体力恢复量为 '+attributes.stamina);
+  if (attributes.count) facts.push('每盒 '+attributes.count+' 发');
+  return name+'属于'+category+'，'+[itemUses[type],...facts].join('，')+'。';
+}
 export const defaultSecureTypes=['ammunition','medicine','repair','supply','key','mandel','collectible'];
 const quickAccessTypes=new Set(['ammunition','medicine','repair','supply']);
 const smallLootTypes=new Set(['attachment','key','mandel','collectible']);
@@ -245,6 +286,56 @@ export function validInventory(items,definitions,getGrid=getArea) {
   return items.every(item=>fits(items,definitions,item,item.at,getGrid));
 }
 
+export function gridMovePlan(items,defs,item,target,secureAllowed,{getGrid,warehouses}) {
+  const from=item.at;
+  const def=defs.get(item.item);
+  if (!canPlaceInArea(def,target.area,secureAllowed,from,warehouses)
+    || (from.slot && items.some(entry=>entry.at.area===from.slot))) return null;
+  const plan=new Map([[item.id,target]]);
+  if (fits(items,defs,item,target,getGrid)) return plan;
+  if (!from.area || !fits([],defs,item,target,()=>getGrid(items,defs,target.area))) return null;
+  const [width,height]=itemSize(def,target.rotated);
+  const [sourceWidth,sourceHeight]=itemSize(def,from.rotated);
+  if (width!==sourceWidth || height!==sourceHeight) return null;
+  const intersects=(a,b,w,h)=>a.x<b.x+w && a.x+width>b.x && a.y<b.y+h && a.y+height>b.y;
+  if (from.area===target.area && intersects(target,from,width,height)) return null;
+  for (const other of items) {
+    if (other===item || other.at.area!==target.area) continue;
+    const [w,h]=itemSize(defs.get(other.item),other.at.rotated);
+    if (!intersects(target,other.at,w,h)) continue;
+    const dx=other.at.x-target.x;
+    const dy=other.at.y-target.y;
+    if (dx<0 || dy<0 || dx+w>width || dy+h>height
+      || !canPlaceInArea(defs.get(other.item),from.area,secureAllowed,other.at,warehouses)) return null;
+    plan.set(other.id,{...other.at,area:from.area,x:from.x+dx,y:from.y+dy});
+  }
+  const planned=items.map(entry=>plan.has(entry.id) ? {...entry,at:plan.get(entry.id)} : entry);
+  return planned.every(entry=>!plan.has(entry.id) || fits(planned,defs,entry,entry.at,getGrid)) ? plan : null;
+}
+
+export function gridDragTarget(items,defs,drag,area,block,hoverX,hoverY,secureAllowed,options) {
+  const {width,height,cellX,cellY}=block;
+  if (hoverX<0 || hoverY<0 || hoverX>=width || hoverY>=height) return null;
+  const {item,definition,rotated,grabX,grabY}=drag;
+  function candidate(turn) {
+    const [itemWidth,itemHeight]=itemSize(definition,turn);
+    const flipped=turn!==!!item.at.rotated;
+    const clockwise=!item.at.rotated;
+    const anchorX=!flipped ? grabX : clockwise ? itemWidth-1-grabY : grabY;
+    const anchorY=!flipped ? grabY : clockwise ? grabX : itemHeight-1-grabX;
+    const x=Math.max(0,Math.min(hoverX-anchorX,width-itemWidth));
+    const y=Math.max(0,Math.min(hoverY-anchorY,height-itemHeight));
+    const at={area,x:cellX+x,y:cellY+y,rotated:turn};
+    const valid=itemWidth<=width && itemHeight<=height
+      && !!gridMovePlan(items,defs,item,at,secureAllowed,options);
+    return {x,y,width:itemWidth,height:itemHeight,at,valid};
+  }
+  const preferred=candidate(rotated);
+  if (preferred.valid || definition.width===definition.height) return preferred;
+  const alternate=candidate(!rotated);
+  return alternate.valid ? alternate : preferred;
+}
+
 export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
   getGrid=getArea,validate=validInventory,warehouses=defaultWarehouses,fallbackAreas=Object.keys(warehouses)
 }={}) {
@@ -260,6 +351,14 @@ export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
     target={area:action.area,x:action.x,y:action.y,rotated:action.rotated===true};
   } else {
     throw new Error('请选择有效的装备槽或格子。');
+  }
+  if (target.area && from.area) {
+    const plan=gridMovePlan(items,defs,item,target,secureAllowed,{getGrid,warehouses});
+    if (!plan) throw new Error('空间不足、跨越隔层或物品无法整体交换。');
+    const planned=items.map(entry=>plan.has(entry.id) ? {...entry,at:plan.get(entry.id)} : entry);
+    if (!validate(planned,defs,getGrid)) throw new Error('无法放到目标格子。');
+    for (const entry of items) if (plan.has(entry.id)) entry.at=plan.get(entry.id);
+    return;
   }
   if (!canPlaceInArea(defs.get(item.item),target.area,secureAllowed,from,warehouses)) {
     throw new Error(target.area==='secure'?'这种物品不能放入安全箱。':'该扩容箱不接收这种物品。');

@@ -1,6 +1,6 @@
 import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
-import { closeMarket, currentBalance, openInventory, openMarket } from './inventory.js';
-import { currencyName, defaultSecureAutoValue, hasValidSecureValue } from './inventory-model.js';
+import { closeMarket, currentBalance, enterInventory, openInventory, openMarket, resizeMainWarehouse } from './inventory.js';
+import { currencyName, defaultSecureAutoValue, hasValidSecureValue, types, warehouseSortSettings } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
@@ -19,9 +19,7 @@ let model;
 let pending = false;
 let screen;
 let rosterSnapshot;
-let settingsTab = 'play';
 let toyProfile;
-let testSaveMeta;
 const screens = new Set(['profile','storage','division','market','workbench','mail','settings']);
 // 战略板点位坐标（画布百分比，以图标中心为锚点）。
 // 布局参考战略板原图：零号大坝居中偏上，长弓溪谷在左上，巴克什与潮汐监狱在左下，
@@ -308,7 +306,7 @@ function renderScreenContent(next) {
   }
   switch(next) {
     case 'profile':
-      textRow('个人中心正在开发。',target);
+      renderProfile(target);
       break;
     case 'mail':
       openMailbox(target);
@@ -321,35 +319,194 @@ function renderScreenContent(next) {
   }
 }
 
-function renderTestSaveMeta() {
-  const box = $('test-save-meta');
-  if (!box) return;
-  if (!testSaveMeta) {
-    box.replaceChildren(node('span','settings-tag','读取测试存档…'));
-    return;
+/* 个人中心：账户身份与退出登录的唯一入口 */
+function renderProfile(target) {
+  const account = model.account ?? {};
+  const page = node('div','settings-layout settings-layout--single');
+  const main = node('div','settings-main');
+  const card = node('article','settings-card');
+  const body = node('div','settings-card-body');
+
+  const head = node('div','profile-account');
+  const avatar = document.createElement('img');
+  avatar.width = 56;
+  avatar.height = 56;
+  avatar.alt = '';
+  const avatarUrl = toyProfile?.avatar || account.avatar;
+  if (avatarUrl) {
+    avatar.referrerPolicy = 'no-referrer';
+    avatar.src = avatarUrl;
+    avatar.addEventListener('error',()=>setGameImage(avatar,'media/default-avatar.svg'),{once:true});
+  } else {
+    setGameImage(avatar,'media/default-avatar.svg');
   }
-  if (testSaveMeta.error) {
-    box.replaceChildren(node('span','settings-tag settings-tag--error','测试存档不可用'));
-    return;
+  head.append(avatar,node('strong',null,toyProfile?.nickname || model.catalog.profile.name));
+
+  const facts = node('dl','settings-facts');
+  const fact = (term,value) => {
+    const item = node('div','settings-fact');
+    item.append(node('dt',null,term),node('dd',null,value));
+    facts.append(item);
+  };
+  fact('登录方式',account.channel==='toy' ? '哔哩哔哩账号' : '官网账户');
+  fact('账户类型',account.kind==='registered' ? '正式账户' : '游客账户');
+  body.append(head,facts);
+  card.append(body);
+  main.append(card);
+
+  if (account.channel==='website'&&account.kind==='registered') {
+    const foot = node('footer','settings-foot');
+    const logout = node('button','settings-danger','退出登录');
+    logout.type = 'button';
+    logout.addEventListener('click',async()=>{
+      logout.disabled = true;
+      try {await signOut();}
+      catch (error) {notify(error.message,{error:true});logout.disabled=false;}
+    });
+    foot.append(logout);
+    main.append(foot);
   }
-  box.replaceChildren(
-    node('span','settings-tag',number.format(testSaveMeta.items ?? 0)+' 件物品'),
-    node('span','settings-tag',number.format(testSaveMeta.balance ?? 0)+' '+currencyName)
-  );
+
+  page.append(main);
+  target.append(page);
 }
 
-async function loadTestSaveMeta() {
-  if (!testSaveMeta) {
-    try {
-      const response = await fetch('/api/debug/test-save');
-      const result = await response.json();
-      if (!response.ok) throw new Error();
-      testSaveMeta = result;
-    } catch {
-      testSaveMeta = {error:true};
+function warehouseSortFields(body) {
+  const saved=warehouseSortSettings(model.state.warehouseSort);
+  function selectField(labelText,id,options,value) {
+    const row=node('div','settings-row settings-sort-row');
+    const label=node('label',null,labelText);
+    label.htmlFor=id;
+    const select=node('select','settings-sort-select');
+    select.id=id;
+    for (const [key,title] of options) {
+      const option=node('option',null,title);
+      option.value=key;
+      select.append(option);
     }
+    select.value=value;
+    row.append(label,select);
+    body.append(row);
+    return {select,row};
   }
-  renderTestSaveMeta();
+  const mode=selectField('仓库自动整理方式','warehouse-sort-mode',
+    [['value','按价值排序'],['type','按类型排序']],saved.mode).select;
+  const direction=selectField('价值顺序','warehouse-sort-direction',
+    [['desc','从高到低'],['asc','从低到高']],saved.direction);
+  const list=node('ol','settings-sort-order');
+  list.setAttribute('aria-label','物品类型排序顺序');
+  const order=()=>Array.from(list.children,row=>row.dataset.type);
+  function move(row,target,before) {
+    const siblings=Array.from(list.children).filter(entry=>entry!==row);
+    const positions=siblings.map(entry=>entry.offsetTop +
+      (getComputedStyle(entry).transform==='none' ? 0 : new DOMMatrixReadOnly(getComputedStyle(entry).transform).m42));
+    list.insertBefore(row,before ? target : target.nextElementSibling);
+    siblings.forEach((entry,index)=>{
+      const delta=positions[index]-entry.offsetTop;
+      entry.getAnimations().forEach(animation=>animation.cancel());
+      if (delta && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        entry.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],
+          {duration:180,easing:'cubic-bezier(.2,.75,.25,1)'});
+      }
+    });
+  }
+  for (const type of saved.order) {
+    const row=node('li','settings-sort-item');
+    row.dataset.type=type;
+    const handle=node('button','settings-sort-handle','⠿');
+    handle.type='button';
+    handle.setAttribute('aria-label','调整'+types[type].label+'顺序');
+    row.append(handle,node('span',null,types[type].label));
+    list.append(row);
+    handle.addEventListener('keydown',event=>{
+      if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const up=event.key==='ArrowUp';
+      const target=up ? row.previousElementSibling : row.nextElementSibling;
+      if (target) {
+        move(row,target,up);
+        handle.focus({preventScroll:true});
+      }
+    });
+    row.addEventListener('pointerdown',event=>{
+      if (event.button!==0 || !event.isPrimary) return;
+      if (event.pointerType==='touch' && !handle.contains(event.target)) return;
+      const initial=row.getBoundingClientRect();
+      const offset=event.clientY-initial.top;
+      const originalNext=row.nextElementSibling;
+      let ghost;
+      let frame=0;
+      let pointerY=event.clientY;
+      function reorder() {
+        const bounds=list.getBoundingClientRect();
+        const center=pointerY-offset+initial.height/2;
+        const scale=bounds.height/list.offsetHeight;
+        const siblings=Array.from(list.children).filter(entry=>entry!==row);
+        const after=siblings.find(entry=>center<bounds.top+(entry.offsetTop-list.scrollTop+entry.offsetHeight/2)*scale);
+        if (after!==row.nextElementSibling && (after || row.nextElementSibling)) move(row,after ?? siblings.at(-1),!!after);
+      }
+      function scrollList() {
+        const bounds=list.getBoundingClientRect();
+        const speed=pointerY<bounds.top+28 ? -6 : pointerY>bounds.bottom-28 ? 6 : 0;
+        if (speed) {
+          const previous=list.scrollTop;
+          list.scrollTop+=speed;
+          if (previous!==list.scrollTop) reorder();
+        }
+        frame=requestAnimationFrame(scrollList);
+      }
+      const onMove=moveEvent=>{
+        if (moveEvent.pointerId!==event.pointerId) return;
+        pointerY=moveEvent.clientY;
+        if (!ghost) {
+          if (Math.abs(pointerY-event.clientY)<4) return;
+          ghost=row.cloneNode(true);
+          ghost.classList.add('settings-sort-ghost');
+          ghost.setAttribute('aria-hidden','true');
+          ghost.inert=true;
+          ghost.style.width=initial.width+'px';
+          ghost.style.height=initial.height+'px';
+          ghost.style.left=initial.left+'px';
+          document.body.append(ghost);
+          row.classList.add('is-lifted');
+          frame=requestAnimationFrame(scrollList);
+        }
+        ghost.style.top=(pointerY-offset)+'px';
+        reorder();
+      };
+      const end=endEvent=>{
+        if (endEvent.type!=='blur' && endEvent.pointerId!==event.pointerId) return;
+        cancelAnimationFrame(frame);
+        window.removeEventListener('pointermove',onMove);
+        window.removeEventListener('pointerup',end);
+        window.removeEventListener('pointercancel',end);
+        window.removeEventListener('blur',end);
+        if (endEvent.type!=='pointerup' && ghost) list.insertBefore(row,originalNext);
+        row.classList.remove('is-lifted');
+        ghost?.remove();
+      };
+      window.addEventListener('pointermove',onMove);
+      window.addEventListener('pointerup',end);
+      window.addEventListener('pointercancel',end);
+      window.addEventListener('blur',end);
+    });
+  }
+  function syncMode() {
+    direction.row.hidden=mode.value!=='value';
+    list.hidden=mode.value!=='type';
+  }
+  mode.addEventListener('change',syncMode);
+  body.append(list);
+  syncMode();
+  const toggle=node('label','squad-toggle settings-sort-toggle');
+  const auto=node('input');
+  auto.type='checkbox';
+  auto.checked=saved.auto;
+  const box=node('span','squad-box');
+  box.setAttribute('aria-hidden','true');
+  toggle.append(auto,box,'每次进入仓库执行自动整理');
+  body.append(toggle);
+  return ()=>({mode:mode.value,direction:direction.select.value,order:order(),auto:auto.checked});
 }
 
 function renderPlayerSettings(target) {
@@ -362,13 +519,6 @@ function renderPlayerSettings(target) {
   side.append(tabs);
 
   const main = node('div','settings-main');
-  const head = node('header','settings-page-head');
-  head.append(
-    node('p','settings-kicker','PLAYER / SETTINGS'),
-    node('h1',null,'玩家设置'),
-    node('p','settings-sub','管理玩法偏好与本地测试数据。')
-  );
-  main.append(head);
 
   /* 玩法 */
   const play = node('section','settings-pane');
@@ -378,15 +528,7 @@ function renderPlayerSettings(target) {
   play.setAttribute('aria-labelledby','settings-tab-play');
 
   const form = node('form','settings-card');
-  const playHead = node('header','settings-card-head');
-  const playCopy = node('div');
-  playCopy.append(
-    node('p','settings-kicker','GAMEPLAY'),
-    node('h2',null,'安全箱'),
-    node('p','settings-sub','从容器或地面转入时，按估值自动放入安全箱。')
-  );
-  playHead.append(playCopy);
-
+  form.id = 'player-settings-form';
   const playBody = node('div','settings-card-body');
   const row = node('div','settings-row');
   const rowCopy = node('div','settings-row-copy');
@@ -405,127 +547,71 @@ function renderPlayerSettings(target) {
   field.append(input,node('span',null,currencyName));
   row.append(rowCopy,field);
   playBody.append(row);
+  const warehouseSort=warehouseSortFields(playBody);
 
-  const playFoot = node('footer','settings-card-foot');
+  form.append(playBody);
+
+  // 保存按钮固定在面板右下角，用 form 属性继续走表单的原生校验与提交
+  const foot = node('footer','settings-foot');
   const save = node('button','settings-save primary','保存设置');
   save.type = 'submit';
-  playFoot.append(save);
-  form.append(playHead,playBody,playFoot);
+  save.setAttribute('form',form.id);
+  foot.append(save);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if (!hasValidSecureValue(input.valueAsNumber)) return;
     save.disabled = true;
-    if (await update({secureAutoValue:input.valueAsNumber})) notify('玩家设置已保存。');
+    if (await update({secureAutoValue:input.valueAsNumber,warehouseSort:warehouseSort()})) notify('玩家设置已保存。');
     if (save.isConnected) save.disabled = false;
   });
   play.append(form);
-  if (model.account?.channel==='website'&&model.account.kind==='registered') {
-    const logout=node('button','settings-button','退出登录');
-    logout.type='button';
-    logout.addEventListener('click',async()=>{
-      logout.disabled=true;
-      try {await signOut();}
-      catch (error) {notify(error.message,{error:true});logout.disabled=false;}
-    });
-    play.append(logout);
-  }
 
-  /* Debug */
-  const debug = node('section','settings-pane');
-  debug.id = 'settings-pane-debug';
-  debug.dataset.settingsPane = 'debug';
+  const debug=node('section','settings-pane');
+  debug.id='settings-pane-debug';
   debug.setAttribute('role','tabpanel');
   debug.setAttribute('aria-labelledby','settings-tab-debug');
-
-  const debugCard = node('article','settings-card settings-card--debug');
-  const debugHead = node('header','settings-card-head');
-  const debugCopy = node('div');
-  debugCopy.append(
-    node('p','settings-kicker','DEBUG'),
-    node('h2',null,'测试存档'),
-    node('p','settings-sub','把本地服务里的物品与哈皮币写入当前账户，用于验收仓库、交易行与干员配装。')
-  );
-  debugHead.append(debugCopy);
-
-  const debugBody = node('div','settings-card-body');
-  const note = node('div','settings-note');
-  note.append(
-    node('strong',null,'会覆盖当前物品与余额'),
-    node('span',null,'导入后立即写入服务器存档，无法撤销；当前挂单会一并清空。')
-  );
-  const meta = node('div','settings-debug-meta');
-  meta.id = 'test-save-meta';
-  meta.append(node('span','settings-tag','读取测试存档…'));
-  debugBody.append(note,meta);
-
-  const debugFoot = node('footer','settings-card-foot');
-  const apply = node('button','settings-save primary','添加测试存档');
-  apply.type = 'button';
-  apply.id = 'apply-test-save';
-  const status = node('span','settings-debug-status');
-  status.id = 'test-save-status';
-  debugFoot.append(apply,status);
-  debugCard.append(debugHead,debugBody,debugFoot);
+  const debugCard=node('div','settings-card settings-card-body settings-debug-card');
+  const resizeButtons=[];
+  for (const [grow,title] of [[true,'升级主仓库'],[false,'降级主仓库']]) {
+    const row=node('div','settings-row');
+    const button=node('button','settings-save primary',title);
+    button.type='button';
+    resizeButtons.push(button);
+    row.append(button,node('span',null,grow ? '增加 3 行' : '减少 3 行'));
+    debugCard.append(row);
+    button.addEventListener('click',async()=>{
+      resizeButtons.forEach(control=>{control.disabled=true;});
+      try { await resizeMainWarehouse(grow); }
+      finally { resizeButtons.forEach(control=>{control.disabled=false;}); }
+    });
+  }
   debug.append(debugCard);
 
-  apply.addEventListener('click',async()=>{
-    if (apply.disabled) return;
-    apply.disabled = true;
-    apply.textContent = '正在导入…';
-    status.textContent = '';
-    try {
-      const response = await fetch('/api/debug/test-save',{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:'{}'
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || '测试存档导入失败。');
-      await openInventory();
-      const balance = currentBalance();
-      if (Number.isSafeInteger(balance)) $('coins').textContent = number.format(balance);
-      const imported = result.imported ?? {};
-      testSaveMeta = {items:imported.items ?? 0,balance:imported.balance ?? balance ?? 0};
-      renderTestSaveMeta();
-      const summary = '已导入 '+number.format(testSaveMeta.items)+' 件物品 · '+number.format(testSaveMeta.balance)+' '+currencyName;
-      status.textContent = summary+'。';
-      notify(summary+'。');
-    } catch (error) {
-      notify(error.message || '测试存档导入失败。',{error:true});
-    } finally {
-      if (apply.isConnected) {
-        apply.disabled = false;
-        apply.textContent = '添加测试存档';
-      }
-    }
-  });
-
   const buttons = [];
-  for (const [id,title,tag] of [['play','玩法','常规'],['debug','Debug','测试']]) {
+  for (const [id,title] of [['play','玩法'],['debug','Debug']]) {
     const button = node('button','settings-tab');
     button.type = 'button';
     button.id = 'settings-tab-'+id;
     button.dataset.settingsTab = id;
     button.setAttribute('role','tab');
     button.setAttribute('aria-controls','settings-pane-'+id);
-    button.append(node('span',null,title),node('small',null,tag));
+    button.append(node('span',null,title));
     button.addEventListener('click',()=>select(id));
     tabs.append(button);
     buttons.push(button);
   }
 
   function select(id) {
-    settingsTab = id;
     for (const button of buttons) button.setAttribute('aria-selected',String(button.dataset.settingsTab===id));
     play.hidden = id!=='play';
     debug.hidden = id!=='debug';
+    foot.hidden = id!=='play';
   }
 
-  main.append(play,debug);
+  main.append(play,debug,foot);
   page.append(side,main);
   target.append(page);
-  select(settingsTab);
-  void loadTestSaveMeta();
+  select('play');
 }
 
 function showScreen(next) {
@@ -543,7 +629,7 @@ function showScreen(next) {
   $('market-screen').hidden = next !== 'market';
   if (next!=='market') closeMarket();
   $('other-screen').hidden = !screens.has(next) || next==='storage' || next==='market';
-  $('other-screen').classList.toggle('player-settings-screen',next==='settings');
+  $('other-screen').classList.toggle('panel-screen',next==='settings'||next==='profile');
   $('other-screen').classList.toggle('mail-screen',next==='mail');
   const nav = document.querySelector('.mast nav');
   nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
@@ -559,7 +645,7 @@ function showScreen(next) {
     previewMap = model.state.map;
     renderStrategy();
   }
-  if (next==='storage' && model) void openInventory();
+  if (next==='storage' && model) void enterInventory(warehouseSortSettings(model.state.warehouseSort).auto);
   else if (next==='market' && model) void openMarket();
   else if (next!=='storage' && next!=='market' && screens.has(next)) renderScreenContent(next);
   document.title = next === 'lobby' ? '游戏大厅' : titles[next];

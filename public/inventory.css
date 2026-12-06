@@ -1,4 +1,4 @@
-body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hidden])) .backdrop::before {
+body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .backdrop::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -24,9 +24,9 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 .item-action-menu button:enabled:hover, .item-action-menu button:focus-visible { background: #294553; }
 .item-action-menu button:disabled { opacity: .45; cursor: default; }
 /* ============================================================
-   玩家设置（参考后台设计系统：侧栏 + 卡片 + 表单）
+   玩家设置 / 个人中心（参考后台设计系统：侧栏 + 卡片 + 表单）
    ============================================================ */
-.game-screen.player-settings-screen {
+.game-screen.panel-screen {
   display: flex;
   flex-direction: column;
   margin: 8px 0;
@@ -36,9 +36,9 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   color: #eaf7f0;
   overflow: auto;
 }
-.player-settings-screen #screen-title { display: none; }
-.player-settings-screen #screen-content { flex: 1 1 auto; min-height: 0; display: flex; }
-.player-settings-screen [hidden] { display: none !important; }
+.panel-screen #screen-title { display: none; }
+.panel-screen #screen-content { flex: 1 1 auto; min-height: 0; display: flex; }
+.panel-screen [hidden] { display: none !important; }
 
 .settings-layout {
   --s-bg: #071310;
@@ -125,21 +125,28 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 
 .settings-main {
   min-width: 0;
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   padding: 22px 24px 26px;
 }
-.settings-page-head { display: grid; gap: 4px; margin-bottom: 2px; }
-.settings-kicker {
-  margin: 0;
-  color: var(--s-ink-3);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .2em;
+/* 个人中心沿用同一套面板，只放三两块内容，收窄成单列 */
+.settings-layout--single { grid-template-columns: minmax(0, 1fr); max-width: min(640px, 100%); }
+.settings-pane { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 16px; }
+/* 保存设置 / 退出登录固定在面板右下角，内容滚动时仍然可见 */
+.settings-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: auto;
+  padding: 10px 0;
+  background: linear-gradient(180deg, rgb(7 19 16 / 0%) 0%, rgb(7 19 16 / 90%) 46%);
 }
-.settings-page-head h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: .01em; }
-.settings-sub { margin: 0; max-width: 72ch; color: var(--s-ink-3); font-size: 12.5px; line-height: 1.6; }
 
 .settings-card {
   min-width: 0;
@@ -148,17 +155,70 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   background: var(--s-surface);
   overflow: hidden;
 }
-.settings-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--s-line);
-}
-.settings-card-head h2 { margin: 2px 0 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
-.settings-card-head .settings-sub { margin-top: 4px; font-size: 12px; }
 .settings-card-body { padding: 16px 18px; }
+.settings-sort-row, .settings-sort-toggle, .settings-debug-card .settings-row + .settings-row { margin-top: 14px; }
+.settings-sort-select {
+  max-width: 48%;
+  padding: 6px 10px;
+  border: 1px solid var(--s-line-2);
+  border-radius: 4px;
+  background: var(--s-inset);
+  color: var(--s-ink);
+  font: inherit;
+}
+.settings-sort-order {
+  position: relative;
+  display: grid;
+  grid-auto-rows: minmax(32px, max-content);
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: clamp(145px, 36vh, 300px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.settings-sort-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 10px;
+  min-height: 32px;
+  box-sizing: border-box;
+  border: 1px solid #42695e;
+  border-radius: 4px;
+  background: #152a25;
+  color: #e3edf3;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.settings-sort-item.is-lifted { opacity: .18; }
+.settings-sort-handle { border: 0; background: transparent; color: inherit; font: inherit; cursor: inherit; touch-action: none; }
+.settings-sort-ghost {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  cursor: grabbing;
+  box-shadow: 0 8px 20px #0009;
+}
+.inv-drag-icon {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform-origin: top left;
+}
+.inv-drag-icon img {
+  position: absolute;
+  width: var(--icon-width, 100%);
+  height: var(--icon-height, 100%);
+  object-fit: contain;
+  pointer-events: none;
+}
+.inv-drag-icon img.inv-rotated { transform: rotate(90deg); }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 28px; }
 .settings-row-copy label { display: block; color: var(--s-ink); font-size: 14px; font-weight: 600; }
 .settings-row-copy p { margin: 4px 0 0; max-width: 52ch; color: var(--s-ink-3); font-size: 12px; line-height: 1.6; }
@@ -176,44 +236,38 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 }
 .settings-field input:focus-visible { outline: 2px solid var(--s-accent); outline-offset: 2px; }
 .settings-field span { color: var(--s-ink-2); font-size: 13px; }
-.settings-card-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 18px;
-  border-top: 1px solid var(--s-line);
-  background: #0a1813;
-}
 .settings-save { height: 38px; min-height: 38px; padding: 0 18px; border-radius: 4px; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.settings-danger {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid #ff8f8f4a;
+  border-radius: 4px;
+  background: #ff6b6b12;
+  color: #ffb3b3;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.settings-danger:enabled:hover { border-color: #ff8f8f8c; background: #ff6b6b26; color: #ffd0d0; }
+.settings-danger:disabled { opacity: .55; cursor: default; }
 
-.settings-note {
-  display: grid;
-  gap: 3px;
-  padding: 11px 13px;
-  border: 1px solid #f1d29a2e;
-  border-radius: 5px;
-  background: #f1d29a0d;
-  color: #d9c9a3;
-  font-size: 12px;
-  line-height: 1.55;
-}
-.settings-note strong { color: #f1d29a; font-size: 12.5px; }
-.settings-debug-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.settings-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
+/* 个人中心：账户概览 */
+.profile-account { display: flex; align-items: center; gap: 14px; }
+.profile-account img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
   border: 1px solid var(--s-line-2);
-  border-radius: 999px;
-  background: #0ff7980a;
-  color: var(--s-ink-2);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  background: var(--s-inset);
+  object-fit: cover;
 }
-.settings-tag--error { border-color: #ff8f8f55; background: #ff6b6b14; color: #ffb3b3; }
-.settings-debug-status { color: var(--s-ink-3); font-size: 12px; }
+.profile-account strong { font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+.settings-facts { display: grid; gap: 10px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid var(--s-line); }
+.settings-fact { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.settings-fact dt { color: var(--s-ink-3); font-size: 12.5px; }
+.settings-fact dd { margin: 0; color: var(--s-ink); font-size: 13px; }
 
 .inventory-screen {
   --inv-panel: #141d24e8;
@@ -378,12 +432,14 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
   border-color: var(--inv-line);
   color: #a8bbc7;
 }
-.inv-warehouse-tab[aria-pressed="true"], .inv-warehouse-tab.is-drop-target {
+.inv-warehouse-tab[aria-pressed="true"] {
   color: #84eac1;
   border-color: #54ad96;
   background: #18352f;
 }
 .inv-warehouse-tab[aria-pressed="true"] { box-shadow: inset 2px 0 #84eac1; }
+.inv-warehouse-tab[data-warehouse-drop="allowed"] { color: #80ffd3; border-color: #6af0b6; background: #164b3b; box-shadow: none; }
+.inv-warehouse-tab[data-warehouse-drop="blocked"] { color: #ffb2b2; border-color: #f17474; background: #482a30; box-shadow: none; }
 .inv-expansion-control { color: #b7d2d0; }
 .inv-expansion-dialog {
   --expansion-card-height: 74px;
@@ -801,6 +857,7 @@ body:has(:is(#inventory-screen, #market-screen, .player-settings-screen):not([hi
 }
 .depot-detail-value { top: 5px; left: 6px; display: flex; align-items: center; gap: 4px; }
 .depot-detail-weight { bottom: 5px; right: 6px; }
+.depot-detail-description { margin: 0; padding: 8px 10px 10px; line-height: 1.55; overflow-wrap: anywhere; }
 .depot-detail-section { padding: 6px 10px; background: #202d37; font-size: 12px; font-weight: 700; }
 .depot-detail-facts { margin: 0; padding: 3px 10px 8px; }
 .depot-detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12px; }

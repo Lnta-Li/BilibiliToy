@@ -11,11 +11,10 @@ import { operatorAsset, uploadOperatorImage, uploadMediaImage } from './operator
 import { createInventory, itemAsset } from './inventory.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createWebsiteAuth, sessionSeconds } from './website-auth.mjs';
-import { defaultSecureAutoValue, hasValidSecureValue } from './public/inventory-model.js';
+import { defaultSecureAutoValue, hasValidSecureValue, isWarehouseSort } from './public/inventory-model.js';
 
 const resolvePublic = name => new URL('./public/' + name, import.meta.url);
 const catalog = JSON.parse(readFileSync(resolvePublic('catalog.json'), 'utf8'));
-const testSave = (()=>{try{return JSON.parse(readFileSync(new URL('./test-save.json', import.meta.url), 'utf8'));}catch{return null;}})();
 const db = new DatabaseSync(process.env.TOY_DB || fileURLToPath(new URL('./lobby.sqlite', import.meta.url)));
 db.exec('PRAGMA busy_timeout=2000');
 const appearance = createAppearanceSettings(db);
@@ -471,22 +470,6 @@ createServer(async (req, res) => {
       const {status,...result}=inventory.saveTransferRules(body.value);
       return json(res,status,result);
     }
-    if (path==='/api/debug/test-save') {
-      if (!loopbackAddresses.has(req.socket.remoteAddress) || !adminHosts.has(req.headers.host?.toLowerCase())) {
-        return json(res,404,{error:'资源暂不可用'});
-      }
-      if (!testSave) return json(res,503,{error:'测试存档未配置。'});
-      if (req.method==='GET') {
-        return json(res,200,{name:testSave.name??'local-test-save',items:Array.isArray(testSave.items)?testSave.items.length:0,balance:testSave.balance??0});
-      }
-      if (req.method!=='POST') return json(res,405,{error:'请求方法不受支持。'});
-      if (!isSameOriginWrite(req)) return json(res,403,{error:'请从游戏内操作。'});
-      const body=await readJson(req,1024);
-      if (body.error) return json(res,body.status,{error:body.error});
-      const visitor=visitorFor(req,res,false);
-      const {status,...result}=inventory.importTestSave(visitor.id,testSave);
-      return json(res,status,result);
-    }
     if (path==='/api/inventory') {
       if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res,false).id));
       if (req.method!=='PATCH') return json(res,405,{error:'请求方法不受支持。'});
@@ -498,7 +481,10 @@ createServer(async (req, res) => {
       if (['marketBuy','marketSell','marketCancel'].includes(body.value?.kind)&&accounts.identity(visitor.id).kind==='guest') {
         return json(res,403,{error:'请登录正式账户后参与交易。'});
       }
-      const {status,...result}=inventory.act(visitor.id,body.value,{secureAutoValue:hasValidSecureValue(savedValue)?savedValue:defaultSecureAutoValue});
+      const {status,...result}=inventory.act(visitor.id,body.value,{
+        secureAutoValue:hasValidSecureValue(savedValue)?savedValue:defaultSecureAutoValue,
+        warehouseSort:visitor.state.warehouseSort
+      });
       return json(res,status,result);
     }
     if (path === '/admin/') {
@@ -579,6 +565,7 @@ createServer(async (req, res) => {
           const options = Object.hasOwn(available, key) ? available[key] : null;
           const valid = options ? options.some(item => item.id === value)
             : key==='secureAutoValue' ? hasValidSecureValue(value)
+            : key==='warehouseSort' ? isWarehouseSort(value)
             : ['squad','motion'].includes(key) && typeof value === 'boolean';
           if (!valid) return json(res, 400, {error:'大厅设置无效'});
         }
