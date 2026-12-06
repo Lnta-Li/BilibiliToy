@@ -1,3 +1,4 @@
+import {gameImage, setGameImage} from './game-assets.js';
 import {types,slots,wornSlots,carriedAreas,warehouseCategories,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
@@ -87,21 +88,23 @@ function qualityIcon(item,size=14) {
   const icon=element('span','depot-quality-mark');
   icon.style.width=size+'px';
   icon.style.height=size+'px';
-  if (quality==='7') icon.style.backgroundImage='url(/icons/quality/q7.png)';
-  else {
-    const mask='url(/icons/quality/q'+quality+'.png)';
-    icon.style.maskImage=mask;
-    icon.style.webkitMaskImage=mask;
-    icon.style.backgroundColor=QUALITY_INK[quality] ?? '#ccc';
-  }
+  Promise.resolve(gameImage('icons/quality/q'+quality+'.png')).then(source => {
+    const url='url('+JSON.stringify(source)+')';
+    if (quality==='7') icon.style.backgroundImage=url;
+    else {
+      icon.style.maskImage=url;
+      icon.style.webkitMaskImage=url;
+      icon.style.backgroundColor=QUALITY_INK[quality] ?? '#ccc';
+    }
+  }).catch(() => {});
   return icon;
 }
 function visual(definition) {
   if (!definition.image) return element('span','inv-symbol',itemKind(definition.type));
   const img=new Image();
-  img.src='/'+definition.image;
   img.alt='';
   img.loading='lazy';
+  setGameImage(img, definition.image, 'item:' + definition.id);
   img.draggable=false;
   return img;
 }
@@ -529,7 +532,7 @@ function placeholderImage(slot) {
   if (!icon && !fallback) return null;
   const image=new Image();
   image.alt='';
-  image.src=icon || '/media/items/reference/'+fallback+'.webp';
+  setGameImage(image, icon || '/media/items/reference/'+fallback+'.webp');
   image.className='inv-placeholder';
   image.draggable=false;
   return image;
@@ -1066,7 +1069,7 @@ function openCard(item,anchor) {
   const media=element('div','depot-detail-media');
   if (definition.image) {
     const image=new Image();
-    image.src='/'+definition.image;
+    setGameImage(image, definition.image, 'item:' + definition.id);
     image.alt='';
     image.draggable=false;
     media.append(image);
@@ -1074,7 +1077,7 @@ function openCard(item,anchor) {
   if (definition.value>0) {
     const value=element('div','depot-detail-value');
     const coin=new Image();
-    coin.src='/icons/gold-icon.png';
+    setGameImage(coin, 'icons/gold-icon.png');
     coin.alt=currencyName;
     coin.width=14;
     coin.height=14;

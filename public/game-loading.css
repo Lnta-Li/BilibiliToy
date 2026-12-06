@@ -1,0 +1,71 @@
+.game-loading { display: none; }
+[data-game-loading] .shell, [data-game-loading] .backdrop { visibility: hidden; }
+[data-game-loading] .game-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(10px, 4vh, 32px);
+  padding: 20px;
+  color: #deeee2;
+  background:
+    radial-gradient(ellipse at 50% 44%, #244336 0%, transparent 60%),
+    repeating-linear-gradient(90deg, #78948012 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(0deg, #78948012 0 1px, transparent 1px 44px), #091510;
+}
+.game-loading-emblem {
+  width: clamp(24px, 9vh, 68px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid #83ad91;
+  transform: rotate(45deg);
+  box-shadow: 0 0 24px #83ad9133;
+}
+.game-loading-emblem::before {
+  content: '';
+  width: 45%;
+  aspect-ratio: 1;
+  background: #a9cfab;
+}
+.game-loading h1 {
+  margin: 0;
+  font-size: clamp(19px, 5vh, 35px);
+  letter-spacing: .12em;
+}
+.game-loading-meter { width: min(360px, 100%); }
+.game-loading-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #bfd3c4;
+  font-variant-numeric: tabular-nums;
+}
+.game-loading progress { width: 100%; height: 8px; accent-color: #a9cfab; }
+.game-loading button {
+  margin-top: 8px;
+  padding: 7px 14px;
+  border: 1px solid #83ad91;
+  background: #143126;
+  color: #deeee2;
+}
+@media (orientation: portrait) {
+  html[data-device="mobile"] .toy-entry { visibility: hidden; }
+  html[data-device="mobile"]:is([data-game-loading], [data-game-loading-complete]) .game-loading {
+    position: static;
+    display: block;
+    padding: 0;
+  }
+  html[data-device="mobile"] .game-loading h1,
+  html[data-device="mobile"] .game-loading-emblem { display: none; }
+  html[data-device="mobile"] .game-loading-meter {
+    position: fixed;
+    z-index: 1000;
+    width: auto;
+    inset-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+    bottom: max(32px, env(safe-area-inset-bottom));
+  }
+}

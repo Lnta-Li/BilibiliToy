@@ -29,7 +29,7 @@ try {
     if ($Mode -in 'Server','ServerAndToy' -and $dirty.Count) {
         throw 'Deployment requires a clean committed working tree. Review and commit the intended files first.'
     }
-    if ($Mode -in 'Package','ServerAndToy') {
+    function New-ToyPackage {
         if ($dirty.Count) {
             $out = Join-Path $root ('dist/local-release/' + [guid]::NewGuid().ToString('N'))
             Write-Warning 'Uncommitted preview build. Do not upload this ZIP.'
@@ -62,7 +62,11 @@ try {
         } finally { $archive.Dispose() }
         Write-Output "TOY_ZIP=$zip"
         Write-Output "TOY_SHA256=$((Get-FileHash -LiteralPath $zip).Hash)"
-        if ($Mode -eq 'Package') { return }
+    }
+
+    if ($Mode -eq 'Package') {
+        New-ToyPackage
+        return
     }
 
     if (!(Test-Path -LiteralPath $SshKey -PathType Leaf)) { throw 'Existing SSH deployment key is missing.' }
@@ -92,4 +96,5 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Remote release script upload failed.' }
     & ssh @sshOptions $Server "powershell.exe -NoProfile -File C:/Windows/Temp/btoy-$transferId.ps1"
     if ($LASTEXITCODE -ne 0) { throw 'Server checks failed. See the server phase output for the actual state.' }
+    if ($Mode -eq 'ServerAndToy') { New-ToyPackage }
 } finally { Pop-Location }

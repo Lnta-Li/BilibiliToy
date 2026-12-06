@@ -26,8 +26,10 @@
 .mail-panel button {cursor:pointer}
 .mail-panel button:disabled {cursor:default;opacity:.6}
 .mail-list-head button,.mail-pages button {
-  padding:5px 9px;border:1px solid var(--mail-line);border-radius:5px;color:var(--mail-muted);background:#17292d
+  min-height:30px;padding:4px 10px;border:1px solid var(--mail-line);border-radius:6px;
+  color:var(--mail-muted);background:#13262b;font-size:12px;line-height:1.2
 }
+.mail-list-head .mail-refresh:hover:not(:disabled) {color:#dff7ee;border-color:#78b59f;background:#1c3437}
 .mail-unread,.mail-row-state {color:var(--mail-muted);font-size:12px}
 .mail-list,.mail-detail {overflow:auto;overscroll-behavior:contain;scrollbar-color:#45666a transparent}
 .mail-list {flex:1}
@@ -51,11 +53,19 @@
 .mail-clip {display:inline-flex;align-items:center;justify-content:center;color:var(--mail-accent);flex:none}
 .mail-clip svg {width:18px;height:18px}
 .mail-detail {padding:24px clamp(16px,3vw,40px);gap:0}
-.mail-detail h2 {margin:0;color:#f0f8f8;font-size:clamp(19px,2vw,27px);overflow-wrap:anywhere}
-.mail-meta {display:flex;flex-wrap:wrap;gap:8px 18px;margin:9px 0 0;color:var(--mail-muted);font-size:12px}
+.mail-detail h2 {margin:0;color:#eef8f5;font-size:18px;line-height:1.35;overflow-wrap:anywhere}
+.mail-meta {
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin:9px 0 0;
+  color:var(--mail-muted);font-size:11px;line-height:1.4
+}
+.mail-sender {
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;
+  border:1px solid #4b766f;border-radius:999px;background:#163131;color:#b5e5d6
+}
+.mail-sender::before {content:"";width:4px;height:4px;border-radius:50%;background:#87d3ba}
 .mail-body {
-  margin-top:18px;padding:18px 0 22px;border-top:1px solid var(--mail-line);
-  color:#d6e6e8;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text
+  margin-top:14px;padding:14px 0 18px;border-top:1px solid var(--mail-line);
+  color:#c5d9d8;font-size:13px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text
 }
 .mail-empty {margin:auto;color:var(--mail-muted);padding:16px;font-size:14px;text-align:center}
 .mail-attachments {padding-top:16px;border-top:1px solid var(--mail-line)}
@@ -82,24 +92,54 @@
 }
 .mail-notice:empty {display:none}
 .reward-dialog {
-  box-sizing:border-box;width:min(410px,calc(100vw - 28px));max-height:calc(100dvh - 24px);
-  padding:24px 26px;border:1px solid #6cbfa391;border-radius:14px;color:#f1fbf7;text-align:center;
-  background:radial-gradient(ellipse at 50% 10%,#26584c,#10252c 53%,#0a161d);
-  box-shadow:0 0 0 4px #0e2326b0,0 20px 80px #000a
+  --reward-row:56px;--reward-gap:7px;
+  box-sizing:border-box;width:min(94vw,1520px);height:260px;max-height:calc(100dvh - 20px);
+  padding:14px clamp(10px,3vw,36px);border:1px solid #6cbfa369;border-radius:15px;color:#eefbf6;
+  background:radial-gradient(ellipse at 50% -45%,#366859 0%,transparent 66%),linear-gradient(165deg,#152d31,#0b191f 76%);
+  box-shadow:0 22px 80px #000b,inset 0 1px 0 #a2debe24
 }
 .game-root .reward-dialog[open] {
-  display:block;overflow:auto;transform:none;animation:reward-enter .27s cubic-bezier(.2,.72,.26,1) both
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;gap:8px;overflow:auto;
+  transform:none;animation:reward-enter .28s cubic-bezier(.2,.72,.26,1) both
 }
 .reward-dialog::backdrop {background:#02090cd4;backdrop-filter:blur(4px)}
-.reward-dialog h2 {font-size:24px;margin:10px 0 6px}
-.reward-dialog p {margin:0;color:#c4ddd7}
-.reward-dialog form {margin-top:17px}
-.reward-emblem {width:64px;height:64px;margin:auto;color:#a0ffda;filter:drop-shadow(0 0 13px #77ffc789)}
-.reward-check {stroke-dasharray:32;stroke-dashoffset:0;animation:reward-draw .4s .1s ease-out both}
-.reward-items {display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
-.reward-items li {padding:4px 8px;border:1px solid #42857883;border-radius:6px;background:#123631}
-@keyframes reward-enter {from{opacity:0;transform:translateY(12px) scale(.95)} to{opacity:1;transform:none}}
-@keyframes reward-draw {from{stroke-dashoffset:32} to{stroke-dashoffset:0}}
+.reward-heading {display:flex;align-items:center;justify-content:center;gap:13px;min-height:51px}
+.reward-dialog h2 {font-size:22px;line-height:1.24;letter-spacing:.08em;margin:0 0 3px}
+.reward-dialog p {margin:0;color:#a8c7bd;font-size:12px;line-height:1.35}
+.reward-dialog form {grid-row:3;text-align:center}
+.reward-dialog .primary {min-width:108px;min-height:32px;padding:4px 16px;font-size:13px}
+.reward-emblem {
+  position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;
+  border:1px solid #8ce4bd85;color:#b1ffdb;background:radial-gradient(circle,#3d7967,#1d453e);
+  box-shadow:0 0 24px #76e7b62f,inset 0 0 0 3px #113830a8;
+  animation:reward-mark .32s .08s cubic-bezier(.21,.8,.36,1.2) both
+}
+.reward-emblem::before {
+  content:"";position:absolute;inset:-5px;border:1px solid #9af4ca;border-radius:50%;
+  opacity:0;animation:reward-ring .62s .14s ease-out both
+}
+.reward-emblem span {
+  width:16px;height:9px;margin-top:-3px;border:solid currentColor;border-width:0 0 2px 2px;
+  transform:rotate(-45deg);animation:reward-check .24s .23s ease-out both
+}
+.reward-items {
+  display:flex;justify-content:center;align-content:flex-start;flex-wrap:wrap;gap:var(--reward-gap);
+  max-height:calc(2 * var(--reward-row) + var(--reward-gap) + 4px);
+  margin:0;padding:2px;overflow:auto;list-style:none;scrollbar-color:#3d7065 transparent
+}
+.reward-items li {
+  flex:0 0 66px;height:var(--reward-row);display:grid;grid-template-rows:minmax(0,1fr) auto;
+  justify-items:center;gap:2px;padding:4px 3px;box-sizing:border-box;
+  border:1px solid #6cab973e;border-radius:7px;background:linear-gradient(155deg,#27443e,#14292b);
+  animation:reward-item .24s .20s ease-out both
+}
+.reward-items img {display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.reward-items span {color:#e6f9ef;font-size:11px;line-height:1;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+@keyframes reward-enter {from{opacity:0;transform:translateY(8px) scale(.99)} to{opacity:1;transform:none}}
+@keyframes reward-mark {from{opacity:0;transform:scale(.65)} to{opacity:1;transform:none}}
+@keyframes reward-ring {0%{opacity:.7;transform:scale(.84)} 100%{opacity:0;transform:scale(1.45)}}
+@keyframes reward-check {from{clip-path:inset(0 100% 0 0)} to{clip-path:inset(0)}}
+@keyframes reward-item {from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none}}
 @media (max-height:460px), (max-width:600px) {
   html[data-device="mobile"] .game-screen.mail-screen {padding:0;margin-block:6px}
   .mail-panel {grid-template-columns:minmax(98px,34%) minmax(0,1fr)}
@@ -107,12 +147,14 @@
   .mail-list-head,.mail-pages {padding:6px}
   .mail-row-title strong {font-size:12px}
   .mail-row-time {font-size:10px}
+  .mail-detail h2 {font-size:15px}
   .mail-meta {margin-top:5px}
-  .mail-body {margin-top:9px;padding:8px 0;font-size:13px}
+  .mail-body {margin-top:9px;padding:8px 0;font-size:12px}
   .mail-attachments {padding-top:8px}
-  .reward-dialog {padding:12px 18px}
-  .reward-emblem {width:46px;height:46px}
+  .reward-dialog {--reward-row:50px;height:228px;padding:10px 14px}
+  .reward-dialog h2 {font-size:19px}
+  .reward-emblem {width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce) {
-  .game-root .reward-dialog[open],.reward-check {animation:none}
+  .game-root .reward-dialog[open],.reward-emblem,.reward-emblem::before,.reward-emblem span,.reward-items li {animation:none}
 }

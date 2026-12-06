@@ -1,4 +1,7 @@
+import {setGameImage} from './game-assets.js';
+
 let dialog;
+const number = new Intl.NumberFormat('zh-CN');
 
 export function showReward({title='领取成功',text,items=[]}) {
   if (!dialog) {
@@ -7,16 +10,14 @@ export function showReward({title='领取成功',text,items=[]}) {
     dialog.setAttribute('aria-labelledby','reward-dialog-title');
     dialog.setAttribute('aria-describedby','reward-dialog-text');
     dialog.innerHTML=`
-      <div class="reward-emblem" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none">
-          <path d="m32 2 26 15v30L32 62 6 47V17Z" stroke="currentColor" opacity=".4"/>
-          <path d="m32 9 20 11.5v23L32 55 12 43.5v-23Z" stroke="currentColor" opacity=".65"/>
-          <path class="reward-check" d="m22 32 7 7 14-15" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M32 0v8m0 48v8M2 15l7 4m46 26 7 4m0-34-7 4M9 45l-7 4" stroke="currentColor"/>
-        </svg>
+      <div class="reward-heading">
+        <div class="reward-emblem" aria-hidden="true"><span></span></div>
+        <div>
+          <h2 id="reward-dialog-title"></h2>
+          <p id="reward-dialog-text"></p>
+        </div>
       </div>
-      <h2 id="reward-dialog-title"></h2><p id="reward-dialog-text"></p>
-      <ul class="reward-items"></ul>
+      <ul class="reward-items" aria-label="已领取的物品" tabindex="0"></ul>
       <form method="dialog"><button class="primary" autofocus>确定</button></form>`;
     document.body.append(dialog);
   }
@@ -24,10 +25,21 @@ export function showReward({title='领取成功',text,items=[]}) {
   dialog.querySelector('p').textContent=text ?? '';
   const list=dialog.querySelector('ul');
   list.hidden=!items.length;
-  list.replaceChildren(...items.map(item=>{
+  list.replaceChildren(...items.map(({id,name,image,quantity})=>{
     const row=document.createElement('li');
-    row.textContent=item;
+    const count='×'+number.format(quantity);
+    row.title=name+' '+count;
+    row.setAttribute('aria-label',row.title);
+    const icon=new Image();
+    icon.alt='';
+    icon.draggable=false;
+    setGameImage(icon,image,id ? 'item:'+id : undefined,'media/items/defaults/collectible.png');
+    const amount=document.createElement('span');
+    amount.textContent=count;
+    amount.setAttribute('aria-hidden','true');
+    row.append(icon,amount);
     return row;
   }));
+  list.scrollTop=0;
   if (!dialog.open) dialog.showModal();
 }

@@ -1,3 +1,4 @@
+import {setGameImage} from './game-assets.js';
 const $ = id => document.getElementById(id);
 const list = $('roster-list');
 const background = $('roster-background');
@@ -305,15 +306,9 @@ function show(index) {
   $('roster-identity').textContent = operator.fullName+' · '+operator.shortName;
   $('roster-role').textContent = operator.role;
   $('roster-bio').textContent = operator.bio;
-  if (pendingBackground === operator.background) return;
-  pendingBackground = operator.background;
-  const preload = new Image();
-  preload.src = operator.background;
-  preload.decode().then(() => {
-    if (pendingBackground === operator.background) background.src = preload.src;
-  }).catch(() => {
-    if (pendingBackground === operator.background) pendingBackground = undefined;
-  });
+  if (pendingBackground === operator) return;
+  pendingBackground = operator;
+  setGameImage(background, operator.background, 'operator:background:' + operator.id, 'media/outpost.jpg');
 }
 
 export function prepareOperators(operators, selected) {
@@ -332,7 +327,7 @@ export function prepareOperators(operators, selected) {
     const avatar = new Image();
     avatar.loading = 'lazy';
     avatar.decoding = 'async';
-    avatar.src = operator.avatar;
+    setGameImage(avatar, operator.avatar, 'operator:avatar:' + operator.id, 'media/default-avatar.svg');
     avatar.alt = '';
     card.append(avatar);
     button.append(card);

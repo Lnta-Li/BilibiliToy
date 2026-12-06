@@ -1,4 +1,5 @@
 import { apiOrigin } from './toy-config.js';
+import {finishGameLoading, lobbyResources} from './game-loading.js';
 
 const saveKey = 'outpost-save-access-v1';
 const guestStorage = 'outpost-toy-guest';
@@ -15,14 +16,6 @@ let appStarted=false;
 let profileRequest;
 let playerProfile;
 try {restoredGuest=sessionStorage.getItem(guestStorage);} catch {}
-
-export function toyAsset(path) {
-  if (!path) return path;
-  if (/^\/?(?:media|icons|safebox|slot-placeholder)\//.test(path)) {
-    return new URL(path.replace(/^\/?/, '/'), apiOrigin).href;
-  }
-  return path;
-}
 
 export function toyFetch(path, options = {}) {
   const route = /^\/?api\/(lobby|inventory|market|mail|activity|profile)(\?.*)?$/.exec(path);
@@ -167,4 +160,7 @@ window.addEventListener('outpost:toy-sign-in',()=>{
   void start();
 });
 window.addEventListener('outpost:toy-profile-request',()=>void showToyProfile());
+await lobbyResources;
+gate.hidden=false;
+finishGameLoading();
 void start({guestMode:credentialPattern.test(restoredGuest),automatic:true});

@@ -31,11 +31,54 @@
 #account-ban h2 {color:#ffd3bc}
 .toy-entry {
   position:fixed;inset:0;z-index:100000;display:grid;place-items:center;overflow:auto;
-  padding:12px;background:radial-gradient(ellipse at center,#223a42,#081419 65%)
+  padding:16px;background:radial-gradient(ellipse at 38% 46%,#254138,#081419 68%)
 }
 .toy-entry[hidden] {display:none}
-.toy-entry-panel a {color:var(--account-accent)}
+.toy-entry-panel {
+  width:min(620px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  padding:0;overflow:hidden;background:#0d1c20;border-color:#64998873;
+  box-shadow:0 26px 90px #030e10c9,inset 0 1px #c9f5de24
+}
+.toy-entry-identity {
+  display:grid;align-content:center;justify-items:start;gap:17px;min-height:202px;padding:26px;
+  border-inline-end:1px solid var(--account-line);
+  background:
+    radial-gradient(ellipse at 25% 24%,#43706568,transparent 68%),
+    repeating-linear-gradient(90deg,#a3d4bf16 0 1px,transparent 1px 26px),
+    repeating-linear-gradient(0deg,#a3d4bf16 0 1px,transparent 1px 26px),#142a29
+}
+.account-entry-mark {
+  display:grid;place-items:center;flex:none;width:32px;height:32px;margin:4px;
+  border:1px solid #8acbb0;border-radius:3px;transform:rotate(45deg);box-shadow:0 0 22px #78dab337
+}
+.account-entry-mark::after {content:"";width:13px;height:13px;background:#a9edcf}
+.toy-entry-panel h1 {margin:0;font-size:clamp(20px,3.6vw,30px);letter-spacing:.08em}
+.toy-entry-options {display:grid;align-content:center;gap:12px;min-width:0;padding:22px 26px}
+.toy-entry-options p {margin:0;color:#b5ceca;font-size:13px;line-height:1.55}
+.toy-entry-options .account-actions {display:grid;gap:7px;margin:0}
+.toy-entry-options button {font-size:13px;min-height:38px;border-radius:7px}
+.toy-entry-options a {color:var(--account-accent);font-size:12px}
+.account-sign-in {border-color:#68998780;background:linear-gradient(155deg,#203a39,#0e1e23 63%)}
+.account-sign-in-heading {display:flex;align-items:center;gap:13px;margin-bottom:16px}
+.account-sign-in-heading .account-entry-mark {width:21px;height:21px}
+.account-sign-in-heading .account-entry-mark::after {width:8px;height:8px}
+.account-sign-in-heading h2 {margin:0;font-size:21px;letter-spacing:.05em}
+.account-sign-in .account-modes {
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0;padding:3px;
+  border:1px solid var(--account-line);border-radius:8px;background:#0b1c20
+}
+.account-sign-in .account-modes button {min-height:30px;background:transparent;border-color:transparent;font-size:13px}
+.account-sign-in .account-modes [aria-pressed="true"] {color:#b9f3dc;background:#284840;border-color:#6ca89452}
+.account-sign-in .account-actions {display:grid;grid-template-columns:1fr auto;gap:8px}
+.account-sign-in .account-actions button {font-size:13px}
 @media(max-height:470px) {
-  .account-dialog,.toy-entry-panel {padding:12px 16px}
+  .account-dialog {padding:12px 16px}
+  .toy-entry-identity {min-height:150px;padding:18px}
+  .toy-entry-options {padding:16px 18px}
+  .account-sign-in-heading {margin-bottom:10px}
   .guest-account-mark {width:30px;height:30px;margin-bottom:6px}
+}
+@media(max-width:480px) and (orientation:portrait) {
+  .toy-entry-panel {grid-template-columns:1fr}
+  .toy-entry-identity {min-height:auto;padding:20px;border-inline-end:0;border-bottom:1px solid var(--account-line)}
 }

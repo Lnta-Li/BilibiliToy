@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stat, open } from 'node:fs/promises';
+import { levelImages, lobbyImages } from './game-images.mjs';
 import { createAppearanceSettings } from './appearance.mjs';
 import { createOperators, roles } from './operators.mjs';
 import { operatorAsset, uploadOperatorImage, uploadMediaImage } from './operator-images.mjs';
@@ -27,6 +28,8 @@ const accounts = createAccounts(db,inventory);
 const websiteAuth = createWebsiteAuth(db,accounts);
 const defaults = { map: catalog.maps[0].id, operator: 'red-wolf', pack: catalog.packs[0].id, squad: false, motion: true, secureAutoValue:defaultSecureAutoValue };
 const assets = new Map([
+  ...['game-assets.js', 'game-asset-config.js', 'game-loading.js'].map(name => ['/' + name, [name, 'text/javascript; charset=utf-8']]),
+  ['/game-loading.css', ['game-loading.css', 'text/css; charset=utf-8']],
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/operators', ['index.html', 'text/html; charset=utf-8']],
   ['/operators.css', ['operators.css', 'text/css; charset=utf-8']],
@@ -95,6 +98,11 @@ const assets = new Map([
   ['/safebox/3x3.png', ['safebox/3x3.png', 'image/png']]
 ]);
 for (const map of catalog.maps) assets.set('/' + map.image, [map.image, 'image/jpeg']);
+const imageTypes = {avif:'image/avif',gif:'image/gif',ico:'image/x-icon',jpeg:'image/jpeg',jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp'};
+const levels = levelImages(readdirSync(resolvePublic('media'), {recursive:true}).map(path => 'media/' + path.replaceAll('\\', '/')));
+for (const images of Object.values(levels)) {
+  for (const path of images) assets.set('/' + path, [path, imageTypes[path.split('.').at(-1).toLowerCase()]]);
+}
 const player = 'https://player.bilibili.com/player.html?bvid=BV1sKxQ6nEiL&page=1&autoplay=1&muted=1&danmaku=0&controls=0&loop=1&high_quality=1';
 const port = Number(process.env.PORT || 8094);
 const host = process.env.HOST || '127.0.0.1';
@@ -528,7 +536,19 @@ createServer(async (req, res) => {
       const {status, ...result} = operators.save(value, id);
       return json(res, status, result);
     }
-    if (path === appearance.mediaPath && ['GET','HEAD'].includes(req.method)) return appearance.serve(req, res, json);
+    if (path === '/game-images.json' && req.method === 'GET') {
+      const lobbyBackground = appearance.read().lobbyBackground;
+      const roster = operators.list();
+      const groups = {...levels, lobby:lobbyImages([...assets.keys()], {lobbyBackground, roster})};
+      if (url.searchParams.get('package') !== '1') return json(res, 200, groups);
+      return json(res, 200, {
+        groups,
+        lobbyBackground,
+        operators: Object.fromEntries(roster.map(({id, avatar, background}) => [id, {avatar, background}])),
+        items: Object.fromEntries(inventory.definitions().map(({id, image}) => [id, image]))
+      });
+    }
+    if (path === appearance.mediaPath && ['GET','HEAD'].includes(req.method)) return appearance.serve(req, res, json, url.searchParams.get('v'));
     if (path === '/api/lobby') {
       const roster = operators.list();
       if (req.method !== 'GET' && req.method !== 'PATCH') return json(res, 405, {error:'请求方法不受支持'});
@@ -568,6 +588,14 @@ createServer(async (req, res) => {
     if (!asset) return json(res, 404, {error:'没有找到资源'});
     const location = resolvePublic(asset[0]);
     const info = await stat(location);
+    const headers = {'Content-Type': asset[1], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'};
+    if (asset[1].startsWith('image/')) {
+      const immutable = /\/[a-f0-9]{64}\./.test(path);
+      const etag = '"' + info.size.toString(16) + '-' + info.mtimeMs.toString(16) + '"';
+      headers.ETag = etag;
+      headers['Cache-Control'] = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
+      if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
+    }
     const range = path.endsWith('.mp4') && req.headers.range;
     let start = 0;
     let end = info.size - 1;
@@ -589,7 +617,7 @@ createServer(async (req, res) => {
     }
     if (path.endsWith('.mp4')) res.setHeader('Accept-Ranges', 'bytes');
     const file = req.method !== 'HEAD' && info.size ? await open(location) : null;
-    res.writeHead(range ? 206 : 200, {'Content-Type': asset[1], 'Content-Length': end - start + 1, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'});
+    res.writeHead(range ? 206 : 200, {...headers, 'Content-Length': end - start + 1});
     if (file) {
       const stream = file.createReadStream({start, end});
       stream.on('error', () => res.destroy());

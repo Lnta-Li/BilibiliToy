@@ -5,6 +5,8 @@ import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
 import { showBan, showGuestNotice, signOut } from './account.js';
+import {gameImage, setGameImage} from './game-assets.js';
+import {finishGameLoading, lobbyResources} from './game-loading.js';
 
 const $ = id => document.getElementById(id);
 const panel = $('panel');
@@ -69,14 +71,15 @@ function applyScale() {
   root.setProperty('--inv-cell-border-width', (ui.emptyCell.borderWidth / scale) + 'px');
 }
 
-function setBackground(appearance) {
+async function setBackground(appearance) {
   if (!appearance?.lobbyBackground) return;
-  backdrop.style.setProperty('--lobby-background', 'url(' + JSON.stringify(appearance.lobbyBackground) + ')');
+  const source = await gameImage(appearance.lobbyBackground, 'lobbyBackground');
+  backdrop.style.setProperty('--lobby-background', 'url(' + JSON.stringify(source) + ')');
 }
 
 function applyAppearance(appearance) {
   if (!appearance) return;
-  setBackground(appearance);
+  void setBackground(appearance).catch(() => {});
   if (appearance.ui?.emptyCell) {
     ui.scale = appearance.ui.scale;
     Object.assign(ui.emptyCell, appearance.ui.emptyCell);
@@ -122,7 +125,7 @@ function choices(items, selected, field, describe) {
     details.textContent = describe(item);
     if (item.image) {
       const preview = document.createElement('img');
-      preview.src = item.image;
+      setGameImage(preview, item.image, 'item:' + item.id);
       preview.alt = '';
       preview.loading = 'lazy';
       const summary = document.createElement('span');
@@ -148,7 +151,7 @@ function renderAccount() {
   if (avatarUrl && avatar.dataset.requested!==avatarUrl) {
     avatar.referrerPolicy='no-referrer';
     avatar.dataset.requested=avatarUrl;
-    avatar.addEventListener('error',()=>{avatar.src='media/default-avatar.svg';},{once:true});
+    avatar.addEventListener('error',()=>setGameImage(avatar, 'media/default-avatar.svg'),{once:true});
     avatar.src=avatarUrl;
   }
   profile.setAttribute('aria-label',model.account?.kind==='registered' ? '打开个人中心' : '查看游客账号');
@@ -169,11 +172,11 @@ function render() {
   const operator = catalog.operators.find(item => item.id === state.operator);
   $('operator').textContent = operator.name;
   $('operator-role').textContent = operator.role ?? '';
-  $('operator-avatar').src = operator.avatar;
+  setGameImage($('operator-avatar'), operator.avatar, 'operator:avatar:' + operator.id, 'media/default-avatar.svg');
   renderAccount();
   $('coins').textContent = number.format(currentBalance() ?? catalog.profile.coins);
   $('squad').checked = state.squad;
-  $('map-image').src = map.image;
+  setGameImage($('map-image'), map.image, undefined, 'media/outpost.jpg');
   applyAppearance(model.appearance);
   if (screen==='storage') void openInventory();
   else if (screen==='market') void openMarket();
@@ -226,7 +229,7 @@ function renderStrategy() {
     pin.style.setProperty('--pin-order',String(index));
     const art = node('span','strategy-pin-art');
     const image = document.createElement('img');
-    image.src = pinImage(map.id);
+    setGameImage(image, pinImage(map.id));
     image.alt = '';
     image.loading = 'lazy';
     image.draggable = false;
@@ -243,7 +246,7 @@ function renderStrategy() {
     item.setAttribute('role','radio');
     item.setAttribute('aria-checked',String(map.id === previewMap));
     const thumb = document.createElement('img');
-    thumb.src = pinImage(map.id);
+    setGameImage(thumb, pinImage(map.id));
     thumb.alt = '';
     thumb.loading = 'lazy';
     thumb.draggable = false;
@@ -668,7 +671,7 @@ $('squad').addEventListener('change', async event => {
 });
 
 try {
-  const response = await fetch('api/lobby');
+  const [response] = await Promise.all([fetch('api/lobby'), lobbyResources]);
   const result = await response.json();
   if (result.code==='PLAYER_BANNED') {
     showBan(result.ban);
@@ -681,6 +684,9 @@ try {
   }
 } catch (error) {
   notify(error.message,{error:true});
+} finally {
+  await lobbyResources;
+  finishGameLoading();
 }
 
 

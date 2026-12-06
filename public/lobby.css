@@ -34,7 +34,7 @@ button:hover{border-color:var(--edge);background-color:var(--surface-hover)}
 button:focus-visible,input:focus-visible{outline:calc(var(--hairline) * 2) solid var(--accent);outline-offset:3px}
 /* z-index 必须是 0 而不是 -1：-1 会让背景落到 .shell 的 backdrop root 之外，
    .shell 内所有 backdrop-filter（干员卡、任务卡、顶栏胶囊）都拿不到背后内容，模糊完全失效。 */
-.backdrop{position:fixed;inset:0;z-index:0;background:var(--base) var(--lobby-background,url(media/lobby-background.jpg)) center/cover no-repeat}
+.backdrop{position:fixed;inset:0;z-index:0;background:var(--base) var(--lobby-background,none) center/cover no-repeat}
 .backdrop:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--veil),transparent 42%,transparent 78%,var(--veil))}
 .shell{position:fixed;left:50%;top:50%;z-index:2;width:1600px;height:900px;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);overflow:clip;padding:0 64px;transform:translate(-50%,-50%) scale(var(--game-scale));transform-origin:center center}
 .screen-head,.mobile-confirm{display:none}

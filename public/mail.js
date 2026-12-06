@@ -1,3 +1,4 @@
+import {setGameImage} from './game-assets.js';
 import { currencyName } from './inventory-model.js';
 import { openInventory } from './inventory.js';
 import { showReward } from './reward-dialog.js';
@@ -72,6 +73,7 @@ export function openMailbox(target) {
   const header=element('div','mail-list-head');
   const counter=element('span','mail-unread');
   const refresh=button('刷新');
+  refresh.className='mail-refresh';
   header.append(counter,refresh);
   const list=element('div','mail-list');
   const pages=element('div','mail-pages');
@@ -137,7 +139,9 @@ export function openMailbox(target) {
     const time=element('time',null,date.format(message.createdAt));
     time.dateTime=new Date(message.createdAt).toISOString();
     const meta=element('p','mail-meta');
-    meta.append(element('span',null,message.sender==='system' ? '系统' : '开发者'),time);
+    const sender=element('span','mail-sender',message.sender==='system' ? '系统' : '开发者');
+    sender.setAttribute('aria-label','发件人：'+sender.textContent);
+    meta.append(sender,time);
     detail.replaceChildren(title,meta,element('div','mail-body',message.body));
     if (!message.hasAttachments) return;
     const attachments=element('section','mail-attachments');
@@ -155,7 +159,7 @@ export function openMailbox(target) {
       card.disabled=claimed;
       card.setAttribute('aria-label',name+' × '+number.format(quantity)+(claimed ? '，已领取' : '，点击领取'));
       const image=element('img');
-      image.src = assetPath;
+      setGameImage(image, assetPath, 'item:' + key);
       image.alt='';
       const label=element('span','mail-item-name',name);
       if (claimed) label.append(element('small','mail-item-claimed','已领取'));
@@ -202,8 +206,8 @@ export function openMailbox(target) {
       if (result.reward) {
         document.getElementById('coins').textContent=number.format(result.reward.balance);
         void openInventory();
-        const received=result.reward.items.map(item=>item.name+' × '+number.format(item.quantity));
-        if (result.reward.coins) received.unshift(currencyName+' × '+number.format(result.reward.coins));
+        const received=result.reward.items;
+        if (result.reward.coins) received.unshift({name:currencyName,image:'icons/gold-icon.png',quantity:result.reward.coins});
         showReward({text:result.reward.text,items:received});
       }
     } catch (error) {

@@ -162,14 +162,17 @@ export function createAppearanceSettings(db) {
     return json(res, 200, read());
   }
 
-  function serve(req, res, json) {
+  function serve(req, res, json, version) {
+    if (version !== null && revision.get(key)?.revision !== version) {
+      return json(res, 404, {error:'大厅背景已更新。'});
+    }
     const row = image.get(key);
     if (!row) return json(res, 404, {error:'没有上传的大厅背景。'});
     res.writeHead(200, {
       'Content-Type': row.type,
       'Content-Length': row.data.length,
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'no-cache'
+      'Cache-Control': version ? 'public, max-age=31536000, immutable' : 'no-cache'
     });
     res.end(req.method === 'HEAD' ? undefined : row.data);
   }

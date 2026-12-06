@@ -1,5 +1,6 @@
 import {types,storedAreas,isWarehouseItem,marketOrderLimit,currencyName} from './inventory-model.js';
 import {showToast} from './toast.js';
+import {setGameImage} from './game-assets.js';
 
 const $=id=>document.getElementById(id);
 const integers=new Intl.NumberFormat('zh-CN');
@@ -18,7 +19,7 @@ function money(value,kind='',label='') {
   const amount=element('span',kind ? 'market-money '+kind : 'market-money');
   const icon=new Image(14,14);
   icon.className='currency-icon';
-  icon.src='/icons/gold-icon.png';
+  setGameImage(icon, 'icons/gold-icon.png');
   icon.alt=currencyName;
   icon.draggable=false;
   if (label) amount.append(document.createTextNode(label));
@@ -29,9 +30,9 @@ function money(value,kind='',label='') {
 function image(item) {
   if (!item.image) return element('span','market-image-fallback',types[item.type]?.label ?? '物品');
   const node=new Image();
-  node.src='/'+item.image;
   node.alt='';
   node.loading='lazy';
+  setGameImage(node, item.image, 'item:' + item.id);
   node.draggable=false;
   return node;
 }
