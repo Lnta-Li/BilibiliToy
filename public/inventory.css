@@ -438,6 +438,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   background: #18352f;
 }
 .inv-warehouse-tab[aria-pressed="true"] { box-shadow: inset 2px 0 #84eac1; }
+.inv-warehouse-tab.inv-warehouse-empty { border-style: dashed; }
 .inv-warehouse-tab[data-warehouse-drop="allowed"] { color: #80ffd3; border-color: #6af0b6; background: #164b3b; box-shadow: none; }
 .inv-warehouse-tab[data-warehouse-drop="blocked"] { color: #ffb2b2; border-color: #f17474; background: #482a30; box-shadow: none; }
 .inv-expansion-control { color: #b7d2d0; }
@@ -617,15 +618,15 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
 .inv-expansion-trash {
   position: fixed;
   z-index: 2;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   display: grid;
   width: clamp(52px, 11vw, 160px);
   place-items: center;
-  background: linear-gradient(90deg, #fff3, transparent);
+  background: linear-gradient(270deg, #fff3, transparent);
   color: #fff9;
 }
 .inv-expansion-trash[hidden] { display: none; }
-.inv-expansion-trash.is-drop-target { background: linear-gradient(90deg, #c33943a8, transparent); color: #ff8e94; }
+.inv-expansion-trash.is-drop-target { background: linear-gradient(270deg, #c33943a8, transparent); color: #ff8e94; }
 .inv-expansion-ghost { position: fixed; z-index: 3; top: 0; left: 0; margin: 0; pointer-events: none; }
 @media (max-width: 600px), (max-height: 520px) {
   .inv-expansion-dialog { --expansion-card-height: 62px; }

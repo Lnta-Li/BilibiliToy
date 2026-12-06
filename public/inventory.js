@@ -280,6 +280,7 @@ function moveDragGhost(state,rotated) {
 function acceptsWarehouseDrop(area) {
   if (dragging.tabChecks.has(area)) return dragging.tabChecks.get(area);
   const {item,definition}=dragging;
+  if (isEmptyExpansionSlot(area)) return definition.type==='expansion' && !!item.at.area;
   const valid=item.at.area!==area && !(item.at.slot && hasContents(item))
     && canPlaceInArea(definition,area,data.secureAllowed,item.at,data.warehouses)
     && (!!firstFree(data.state.items,defs,item,area,dragging.rotated,getGrid)
@@ -389,7 +390,8 @@ function handleTouchEnd(event,state) {
       const id=item.id;
       const draggingRotation=dragging.rotated;
       finishDrag();
-      void act({kind:'storeInWarehouse',area,id,rotated:draggingRotation},'已存入'+warehouseLabel(area)+'。');
+      if (isEmptyExpansionSlot(area)) void installExpansionItem(id,area);
+      else void act({kind:'storeInWarehouse',area,id,rotated:draggingRotation},'已存入'+warehouseLabel(area)+'。');
       return;
     }
   }
@@ -450,8 +452,8 @@ function attachItem(button,item) {
   const expansion=defs.get(item.item).type==='expansion';
   const equippable=!wornSlots.includes(item.at.slot)&&wornSlots.some(slot=>slots[slot][1]===defs.get(item.item).type);
   const showMenu=bindItemMenu(button,()=>[
-    ...(expansion || equippable ? [{id:'equip',disabled:pending,run:()=>expansion
-      ? openExpansionManager() : act({kind:'equip',id:item.id},'已装备。')}] : []),
+    ...(expansion ? [{id:'install',label:'安装',disabled:pending,run:()=>installExpansionFromMenu(item)}] : []),
+    ...(equippable ? [{id:'equip',disabled:pending,run:()=>act({kind:'equip',id:item.id},'已装备。')}] : []),
     {id:'transfer',disabled:pending,run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')}
   ],{beforeOpen:closeCard});
   button.addEventListener('dragstart',event=>event.preventDefault());
@@ -684,6 +686,16 @@ function warehouseSortButton() {
 }
 
 const warehouseLabel=area=>data.warehouses[area].label;
+const isEmptyExpansionSlot=area=>data.expansionSlots.includes(area) && !Object.hasOwn(data.warehouses,area);
+
+function installExpansionItem(id,slot) {
+  return act({kind:'installExpansion',id,slot},'扩容箱已安装。');
+}
+
+function installExpansionFromMenu(item) {
+  const slot=data.expansionSlots.find(isEmptyExpansionSlot);
+  return slot && item.at.area ? installExpansionItem(item.id,slot) : openExpansionManager();
+}
 
 const warehouseSymbols={
   main:'M3 10l9-6 9 6v10H3z M8 20v-8h8v8 M8 16h8',
@@ -697,6 +709,7 @@ const warehouseSymbols={
   sort:'M3 5h11M3 10h8M3 15h5M18 6v12m-4-4 4 4 4-4',
   settings:'M10 3h4l.8 2.7 2 .9 2.5-1.3 2 3.4-1.9 2v2.6l1.9 2-2 3.4-2.5-1.3-2 .9L14 21h-4l-.8-2.7-2-.9-2.5 1.3-2-3.4 1.9-2v-2.6l-1.9-2 2-3.4 2.5 1.3 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
+  empty:'M7 12h10m-5-5v10',
   more:'M9 12h6m-3-3v6M3 7V3h4m10 0h4v4m0 10v4h-4m-10 0H3v-4'
 };
 const expansionIconTypes={
@@ -723,12 +736,21 @@ function expansionIconName(allowed=[]) {
   return best;
 }
 
-function warehouseButton(area) {
+function warehouseButton(area,index) {
   const button=element('button','inv-warehouse-tab');
   button.type='button';
   button.dataset.warehouseTab=area;
-  button.title=warehouseLabel(area);
+  const empty=isEmptyExpansionSlot(area);
+  button.title=empty ? '扩容槽位 '+(index+1)+' · 空置' : warehouseLabel(area);
   button.setAttribute('aria-label',button.title);
+  if (empty) {
+    button.classList.add('inv-warehouse-empty');
+    button.dataset.warehouseIcon='empty';
+    button.setAttribute('aria-haspopup','dialog');
+    button.append(warehouseIcon('empty'));
+    button.addEventListener('click',openExpansionManager);
+    return button;
+  }
   button.setAttribute('aria-pressed',String(activeWarehouse===area));
   const icon=area===mainWarehouse ? 'main' : expansionIconName(data.warehouses[area].allowed);
   button.dataset.warehouseIcon=icon;
@@ -1004,16 +1026,16 @@ function renderWarehouse() {
 
   const tabs=next.querySelector('.inv-warehouse-tabs');
   const main=warehouseButton(mainWarehouse);
-  const installed=data.expansionSlots.filter(slot=>data.warehouses[slot]).map(warehouseButton);
+  const expansionTabs=data.expansionSlots.map(warehouseButton);
   const sort=warehouseSortButton();
   const divider=()=>{
     const line=element('span','inv-warehouse-divider');
     line.setAttribute('aria-hidden','true');
     return line;
   };
-  tabs.replaceChildren(main,divider(),...installed,...(installed.length ? [divider()] : []),sort,expansionControl());
+  tabs.replaceChildren(main,divider(),...expansionTabs,...(expansionTabs.length ? [divider()] : []),sort,expansionControl());
   tabs.scrollTop=tabsScroll;
-  if (focused) [main,...installed].find(button=>button.dataset.warehouseTab===focused)?.focus({preventScroll:true});
+  if (focused) [main,...expansionTabs].find(button=>button.dataset.warehouseTab===focused)?.focus({preventScroll:true});
   if (sortFocused) sort.focus({preventScroll:true});
 }
 

@@ -189,7 +189,10 @@ function editExpansion(state,defs,action,warehouses,getGrid) {
     return;
   }
 
-  if (!Object.hasOwn(warehouses,item.at.area)) throw new Error('请选择仓库中可安装的扩容箱。');
+  if (!Object.hasOwn(warehouses,item.at.area)
+    && !(action.kind==='installExpansion' && carriedAreas.includes(item.at.area))) {
+    throw new Error('请选择可安装的扩容箱。');
+  }
   if (action.kind==='installExpansion' && installed) throw new Error('该槽位已有扩容箱。');
   if (action.kind==='replaceExpansion') {
     if (!installed || installed.id!==action.replaces) throw new Error('目标槽位的扩容箱已变化。');

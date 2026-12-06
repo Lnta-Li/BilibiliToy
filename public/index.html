@@ -31,6 +31,39 @@
   addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
   visualViewport?.addEventListener('resize', syncViewport);
   visualViewport?.addEventListener('scroll', syncViewport);
+
+  // 旧版 WebView 需要在纵向滚动手势越界时阻止整页回弹。
+  if (CSS.supports('overscroll-behavior-y', 'none')) return;
+  let gesture;
+  document.addEventListener('touchstart', event => {
+    const touch = event.touches[0];
+    gesture = event.touches.length === 1 ? {x: touch.clientX, y: touch.clientY, lastY: touch.clientY} : null;
+  }, {passive: true});
+  document.addEventListener('touchmove', event => {
+    if (!gesture || event.touches.length !== 1 || event.defaultPrevented || !event.cancelable) return;
+    const {clientX, clientY} = event.touches[0];
+    const deltaY = clientY - gesture.lastY;
+    gesture.lastY = clientY;
+    if (!gesture.axis) {
+      const dx = Math.abs(clientX - gesture.x);
+      const dy = Math.abs(clientY - gesture.y);
+      if (Math.max(dx, dy) < 4) return;
+      gesture.axis = dx > dy ? 'x' : 'y';
+    }
+    if (!deltaY || gesture.axis === 'x') return;
+
+    if (gesture.scroller === undefined) {
+      gesture.scroller = event.composedPath().find(node => node instanceof Element &&
+        node !== root && node !== document.body && node.scrollHeight > node.clientHeight &&
+        /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) || null;
+    }
+    const scroller = gesture.scroller;
+    if (scroller) {
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      if (deltaY > 0 ? scroller.scrollTop > 0 : scroller.scrollTop < max - 1) return;
+    }
+    event.preventDefault();
+  }, {passive: false});
 })();
 </script>
 <link rel="stylesheet" href="lobby.css">
