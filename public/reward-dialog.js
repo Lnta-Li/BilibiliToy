@@ -1,9 +1,10 @@
 import {setGameImage} from './game-assets.js';
+import {applyQuality} from './inventory-model.js';
 
 let dialog;
 const number = new Intl.NumberFormat('zh-CN');
 
-export function showReward({title='领取成功',text,items=[]}) {
+export function showReward({title='领取成功',text,items=[],colors}) {
   if (!dialog) {
     dialog=document.createElement('dialog');
     dialog.className='reward-dialog';
@@ -25,8 +26,9 @@ export function showReward({title='领取成功',text,items=[]}) {
   dialog.querySelector('p').textContent=text ?? '';
   const list=dialog.querySelector('ul');
   list.hidden=!items.length;
-  list.replaceChildren(...items.map(({id,name,image,quantity})=>{
+  list.replaceChildren(...items.map(({id,name,image,quantity,quality})=>{
     const row=document.createElement('li');
+    applyQuality(row,quality,colors);
     const count='×'+number.format(quantity);
     row.title=name+' '+count;
     row.setAttribute('aria-label',row.title);

@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { currencyName } from './public/inventory-model.js';
+import { currencyName, qualityOf } from './public/inventory-model.js';
 
 const welcome = {
   subject:'欢迎加入洲洲：新兵补给已送达',
@@ -127,6 +127,7 @@ export function createAccounts(db, inventory, now=Date.now) {
     WHERE a.kind='guest' AND a.banned_at IS NULL AND a.play_ms=0
       AND (a.last_seen IS NULL OR a.last_seen<?)
       AND NOT EXISTS (SELECT 1 FROM player_mail m WHERE m.recipient=a.visitor
+        AND m.request_id<>'starter-gear'
         AND (m.claimed_at IS NOT NULL OR json_array_length(m.claims)>0))
       AND NOT EXISTS (SELECT 1 FROM market_listings l WHERE l.visitor=a.visitor)`);
   const broadcastResult=db.prepare('SELECT recipient_count FROM mail_broadcasts WHERE id=?');
@@ -188,14 +189,18 @@ export function createAccounts(db, inventory, now=Date.now) {
       balance:assets.balance,totalAssets:assets.totalAssets,itemCount:assets.itemCount};
   }
 
-  function message(row, complete=false) {
+  // 邮件附件只存了 id/名称/图片，品质要现查物品定义；定义被删的物品没有品质，前端回退默认底色。
+  const qualityIndex=()=>new Map(inventory.definitions().map(item=>[item.id,qualityOf(item)]));
+  const withQuality=(items,qualities)=>items.map(item=>({...item,quality:qualities.get(item.id) ?? null}));
+
+  function message(row, complete=false, qualities=null) {
     const items=JSON.parse(row.items);
     const header={id:row.id,sender:row.sender,subject:row.subject,createdAt:row.created_at,
       readAt:row.read_at,claimedAt:row.claimed_at,hasAttachments:row.coins>0||items.length>0};
     if (!complete) return header;
     const claims=new Set(JSON.parse(row.claims));
     return {...header,body:row.body,coins:row.coins,coinsClaimed:claims.has('$coins'),
-      items:items.map(item=>({...item,claimed:claims.has(item.id)}))};
+      items:withQuality(items.map(item=>({...item,claimed:claims.has(item.id)})),qualities ?? qualityIndex())};
   }
 
   function saveMail(visitor,sender,value,items,requestId) {
@@ -270,15 +275,30 @@ export function createAccounts(db, inventory, now=Date.now) {
     return true;
   }
 
-  function untouched(row,defaults) {
+  // 游客建号时系统会直接发「首登补给」邮件，几乎人人都会点领取。
+  // 这份补给不算真实进度：仓库里只有补给内容、没有其它操作的游客仍算空游客，
+  // 否则清理功能会因为人人领过补给而永远清不掉。
+  function starterAllowance() {
+    let mail;
+    try {mail=template('starter-gear');}
+    catch {return null;}
+    return {items:new Map((mail.items ?? []).map(item=>[item.id,item.quantity])),coins:mail.coins ?? 0};
+  }
+
+  function untouched(row,defaults,allowance=starterAllowance()) {
     if (!sameAsDefaultState(row.state,defaults)) return false;
     if (!row.inventory) return true;
     let data;
     try {data=JSON.parse(row.inventory);}
     catch {return false;}
-    return !data.items?.length&&!data.trades?.length
-      &&!Object.keys(data.warehouseUpgrades ?? {}).length
-      &&(data.balance===undefined||data.balance===0);
+    if (data.trades?.length||Object.keys(data.warehouseUpgrades ?? {}).length) return false;
+    if ((data.balance ?? 0) > (allowance?.coins ?? 0)) return false;
+    if (!(data.items?.length)) return true;
+    if (!allowance) return false;
+    const counts=new Map();
+    for (const unit of data.items) counts.set(unit.item,(counts.get(unit.item) ?? 0)+1);
+    for (const [id,quantity] of counts) if (quantity>(allowance.items.get(id) ?? 0)) return false;
+    return true;
   }
 
   function eraseRows(rows) {
@@ -412,8 +432,9 @@ export function createAccounts(db, inventory, now=Date.now) {
         return {status:200,id};
       });
     },
-    cleanupGuests(defaults,confirmed) {
-      const rows=idleGuests.all(now()-10*60*1000).filter(row=>untouched(row,defaults));
+    cleanupGuests(defaults,confirmed,idleMs=10*60*1000) {
+      const allowance=starterAllowance();
+      const rows=idleGuests.all(now()-idleMs).filter(row=>untouched(row,defaults,allowance));
       if (!confirmed) return {status:200,count:rows.length};
       if (!rows.length) return {status:200,removed:0};
       transaction(()=>eraseRows(rows));
@@ -503,6 +524,7 @@ export function createAccounts(db, inventory, now=Date.now) {
         const row=mailRow.get(visitor,id);
         if (!row) return failure(404,'邮件不存在。');
         const time=now();
+        const qualities=qualityIndex();
         let reward;
         if (input.kind==='read') markRead.run(time,visitor,id);
         else {
@@ -521,10 +543,11 @@ export function createAccounts(db, inventory, now=Date.now) {
             for (const key of pending) claims.add(key);
             markClaimed.run(JSON.stringify([...claims]),claims.size===allIds.length ? time : null,time,visitor,id);
             const text=[received.length ? '道具已放入仓库。' : '',coins ? currencyName+'已计入余额。' : ''].join('');
-            reward={text,balance:result.balance,coins,items:received};
+            reward={text,balance:result.balance,coins,items:withQuality(received,qualities)};
           }
         }
-        return {status:200,message:message(mailRow.get(visitor,id),true),unread:mailCount.get(visitor).unread,reward};
+        return {status:200,message:message(mailRow.get(visitor,id),true,qualities),unread:mailCount.get(visitor).unread,reward,
+          colors:inventory.style().colors};
       });
     },
     hasPendingItem(id) {return Boolean(pendingItem.get(id));},

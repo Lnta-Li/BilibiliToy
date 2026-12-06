@@ -1,4 +1,4 @@
-import {types,slots,carriedAreas,transferTypes,warehouseCategories,qualities,isWeapon,qualityOf,defaultItemGap,defaultMobileItemGap,defaultItemHover} from './inventory-model.js';
+import {types,slots,carriedAreas,transferTypes,qualities,isWeapon,qualityOf,defaultItemGap,defaultMobileItemGap,defaultItemHover} from './inventory-model.js';
 import {openContainer,readContainer} from './container-designer.js';
 import {createColorPicker} from './color-picker.js';
 const $=id=>document.getElementById(id);
@@ -15,6 +15,7 @@ const endpoint='/api/admin/items';
 const deleteButton=$('item-delete');
 const colorEndpoint='/api/admin/item-colors';
 const colorForm=$('item-color-form');
+const expansionTypes=new Map();
 
 async function request(path,options) {
   const response=await fetch(path,options);
@@ -49,6 +50,8 @@ function template(item) {
     row.append(label,input);
     target.append(row);
   }
+  $('expansion-allowed').hidden=type!=='expansion';
+  for (const [key,input] of expansionTypes) input.checked=item?.allowedTypes?.includes(key) ?? false;
   $('item-container').hidden=!details.container;
   if(details.container) openContainer(type,item?.grid ?? {columns:3,rows:3});
 }
@@ -104,7 +107,15 @@ function renderList() {
   }
 }
 
-for(const key of transferTypes) fields.type.add(new Option(types[key].label,key));
+for (const key of transferTypes) {
+  fields.type.add(new Option(types[key].label,key));
+  const label=document.createElement('label');
+  const input=document.createElement('input');
+  input.type='checkbox';
+  label.append(input,types[key].label);
+  $('expansion-allowed-types').append(label);
+  expansionTypes.set(key,input);
+}
 for (const [key,label,color] of qualities) {
   const row=document.createElement('div');
   row.className='color-field-row';
@@ -158,77 +169,6 @@ colorForm.addEventListener('submit',async event=>{
   finally {colorSubmit.disabled=false;}
 });
 void loadColors();
-const warehouseForm=$('warehouse-settings-form');
-const warehouseFields=warehouseForm.elements;
-const warehouseSubmit=warehouseForm.querySelector('button[type="submit"]');
-const warehouseStatus=$('warehouse-settings-status');
-const warehouseEndpoint='/api/admin/warehouses';
-const warehouseAllowed=new Map();
-let warehouseSettings;
-let editingWarehouse;
-
-for (const [area,{label}] of Object.entries(warehouseCategories)) warehouseFields.area.add(new Option(label,area));
-for (const type of transferTypes) {
-  const label=document.createElement('label');
-  const input=document.createElement('input');
-  input.type='checkbox';
-  label.append(input,types[type].label);
-  $('warehouse-allowed-types').append(label);
-  warehouseAllowed.set(type,input);
-}
-
-function readWarehouseSettings() {
-  const {columns,rows,pattern}=warehouseFields;
-  const layout=pattern.value.trim();
-  warehouseSettings[editingWarehouse]={
-    grid:{columns:columns.valueAsNumber,rows:rows.valueAsNumber,
-      ...(layout ? {pattern:layout.toUpperCase().split(/\r?\n/).map(line=>line.trim())} : {})},
-    allowed:[...warehouseAllowed].filter(([,input])=>input.checked).map(([type])=>type)
-  };
-}
-
-function showWarehouseSettings(area) {
-  editingWarehouse=area;
-  const {grid,allowed}=warehouseSettings[area];
-  warehouseFields.columns.value=grid.columns;
-  warehouseFields.rows.value=grid.rows;
-  warehouseFields.pattern.value=grid.pattern?.join('\n') ?? '';
-  for (const [type,input] of warehouseAllowed) input.checked=allowed.includes(type);
-}
-
-request(warehouseEndpoint).then(({warehouses})=>{
-  warehouseSettings=warehouses;
-  showWarehouseSettings(warehouseFields.area.value);
-  warehouseSubmit.disabled=false;
-}).catch(error=>{warehouseStatus.textContent=error.message;warehouseStatus.dataset.error='true';});
-warehouseFields.area.addEventListener('change',()=>{
-  if (!warehouseSettings) return;
-  readWarehouseSettings();
-  showWarehouseSettings(warehouseFields.area.value);
-});
-warehouseForm.addEventListener('submit',async event=>{
-  event.preventDefault();
-  readWarehouseSettings();
-  warehouseSubmit.disabled=true;
-  const controls=[...warehouseFields].filter(control=>'disabled' in control && control!==warehouseSubmit);
-  for (const control of controls) control.disabled=true;
-  try {
-    const {warehouses}=await send(warehouseEndpoint,'PUT',warehouseSettings);
-    warehouseSettings=warehouses;
-    showWarehouseSettings(editingWarehouse);
-    if (typeof BroadcastChannel==='function') {
-      const updates=new BroadcastChannel('inventory-warehouses');
-      updates.postMessage('saved');
-      updates.close();
-    }
-    warehouseStatus.dataset.error='false';
-    warehouseStatus.textContent='分类仓库设置已保存。';
-  } catch(error) {warehouseStatus.textContent=error.message;warehouseStatus.dataset.error='true';}
-  finally {
-    for (const control of controls) control.disabled=false;
-    warehouseSubmit.disabled=false;
-  }
-});
 const transferForm=$('transfer-rules-form');
 const transferSubmit=transferForm.querySelector('button[type="submit"]');
 const transferStatus=$('transfer-rules-status');
@@ -358,8 +298,10 @@ form.addEventListener('submit',async event=>{
       const result=await request('/api/admin/item-images',{method:'POST',headers:{'Content-Type':file.type},body:file});
       image=result.path;
     }
+    const allowedTypes=[...expansionTypes].filter(([,input])=>input.checked).map(([key])=>key);
     const entry={name:fields.title.value,type,width:fields.width.valueAsNumber,height:fields.height.valueAsNumber,
       value:fields.value.valueAsNumber,image,attributes,grid:types[type].container ? readContainer() : null,
+      ...(type==='expansion' ? {allowedTypes} : {}),
       ...(!isWeapon(type) ? {grade:Number(fields.grade.value)} : {})};
     const result=await send(current ? endpoint+'/'+current.id : endpoint,current?'PUT':'POST',entry);
     const index=items.findIndex(item=>item.id===result.item.id);

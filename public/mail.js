@@ -1,5 +1,5 @@
 import {setGameImage} from './game-assets.js';
-import { currencyName } from './inventory-model.js';
+import { currencyName, applyQuality } from './inventory-model.js';
 import { openInventory } from './inventory.js';
 import { showReward } from './reward-dialog.js';
 import { showBan } from './account.js';
@@ -95,6 +95,7 @@ export function openMailbox(target) {
   let reading=0;
   let loading=false;
   let claiming=false;
+  let palette={};
   const current=()=>panel.isConnected;
   const updateUnread=count=>{
     unreadBadge(count);
@@ -148,21 +149,23 @@ export function openMailbox(target) {
     const heading=element('h3');
     heading.append(attachmentIcon(),document.createTextNode('附件'));
     const items=element('div','mail-attachment-list');
-    const entries=message.items.map(item=>({key:item.id,name:item.name,quantity:item.quantity,assetPath:item.image,claimed:item.claimed}));
-    if (message.coins) entries.unshift({key:'$coins',name:currencyName,quantity:message.coins,assetPath:'icons/gold-icon.png',claimed:message.coinsClaimed});
+    const entries=message.items.map(item=>({key:item.id,name:item.name,quantity:item.quantity,assetPath:item.image,claimed:item.claimed,quality:item.quality}));
+    if (message.coins) entries.unshift({key:'$coins',name:currencyName,quantity:message.coins,assetPath:'icons/gold-icon.png',claimed:message.coinsClaimed,quality:null});
     const claimButton=button(message.claimedAt===null ? '领取全部附件' : '已领取');
     claimButton.className='primary';
     claimButton.disabled=message.claimedAt!==null;
-    for (const {key,name,quantity,assetPath,claimed} of entries) {
+    for (const {key,name,quantity,assetPath,claimed,quality} of entries) {
       const card=button();
       card.className='mail-item';
       card.disabled=claimed;
+      card.dataset.claimed=String(claimed);
+      applyQuality(card,quality,palette);
+      card.title=name+' × '+number.format(quantity)+(claimed ? '（已领取）' : '');
       card.setAttribute('aria-label',name+' × '+number.format(quantity)+(claimed ? '，已领取' : '，点击领取'));
       const image=element('img');
       setGameImage(image, assetPath, 'item:' + key);
       image.alt='';
       const label=element('span','mail-item-name',name);
-      if (claimed) label.append(element('small','mail-item-claimed','已领取'));
       card.append(image,label,element('strong',null,'× '+number.format(quantity)));
       card.addEventListener('click',()=>void claim(message.id,key));
       items.append(card);
@@ -173,6 +176,7 @@ export function openMailbox(target) {
   }
 
   function accept(result) {
+    if (result.colors) palette=result.colors;
     messages=messages.map(message=>message.id===result.message.id ? result.message : message);
     updateUnread(result.unread);
     renderList();
@@ -207,8 +211,8 @@ export function openMailbox(target) {
         document.getElementById('coins').textContent=number.format(result.reward.balance);
         void openInventory();
         const received=result.reward.items;
-        if (result.reward.coins) received.unshift({name:currencyName,image:'icons/gold-icon.png',quantity:result.reward.coins});
-        showReward({text:result.reward.text,items:received});
+        if (result.reward.coins) received.unshift({name:currencyName,image:'icons/gold-icon.png',quantity:result.reward.coins,quality:null});
+        showReward({text:result.reward.text,items:received,colors:palette});
       }
     } catch (error) {
       if (current()) notice.textContent=error.message;

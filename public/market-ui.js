@@ -1,4 +1,4 @@
-import {types,storedAreas,isWarehouseItem,marketOrderLimit,currencyName} from './inventory-model.js';
+import {types,isStorageArea,isWarehouseItem,marketOrderLimit,currencyName} from './inventory-model.js';
 import {showToast} from './toast.js';
 import {setGameImage} from './game-assets.js';
 
@@ -98,7 +98,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
   let active;
   let loadFailed=false;
   let cancelling=false;
-  const stockFor=item=>inventory()?.state.items.filter(entry=>entry.item===item.id&&storedAreas.includes(entry.at.area)).length ?? 0;
+  const stockFor=item=>inventory()?.state.items.filter(entry=>entry.item===item.id&&isStorageArea(entry.at.area)).length ?? 0;
 
   category.add(new Option('全部类型',''));
   for (const [key,type] of Object.entries(types)) {
@@ -197,7 +197,7 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     }
     const owned=new Map();
     for (const entry of inventory().state.items) {
-      if (storedAreas.includes(entry.at.area)) owned.set(entry.item,(owned.get(entry.item) ?? 0)+1);
+      if (isStorageArea(entry.at.area)) owned.set(entry.item,(owned.get(entry.item) ?? 0)+1);
     }
     const term=search.value.trim().toLocaleLowerCase();
     const type=category.value;
@@ -491,11 +491,12 @@ export function createMarketView({inventory,applyInventory,decorate}) {
     results.scrollTop=0;
     render();
   }
-  for (const tab of tabs) tab.addEventListener('click',()=>{
+  function selectTab(tab) {
     mode=tab.dataset.marketTab;
     for (const peer of tabs) peer.setAttribute('aria-pressed',String(peer===tab));
     resetResults();
-  });
+  }
+  for (const tab of tabs) tab.addEventListener('click',()=>selectTab(tab));
   search.addEventListener('input',resetResults);
   category.addEventListener('change',resetResults);
   sort.addEventListener('change',resetResults);
@@ -529,6 +530,11 @@ export function createMarketView({inventory,applyInventory,decorate}) {
 
   return {
     render,
+    browseCategory(type) {
+      search.value='';
+      category.value=type;
+      selectTab(tabs.find(tab=>tab.dataset.marketTab==='buy'));
+    },
     open() {
       render();
       pollAccount();

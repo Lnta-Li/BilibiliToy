@@ -49,41 +49,6 @@
     <details class="card">
       <summary>
         <div class="card-title">
-          <h2>分类仓库设置</h2>
-          <p>每个分类仓库的行列数、分区布局与允许放入的物品类型。</p>
-        </div>
-      </summary>
-      <form id="warehouse-settings-form">
-        <div class="card-body">
-          <div class="fieldset">
-            <h3>仓库与尺寸</h3>
-            <div class="grid grid-3">
-              <label class="field"><span>分类仓库</span><select name="area"></select></label>
-              <label class="field"><span>默认列数</span><input type="number" name="columns" min="1" max="16" required></label>
-              <label class="field"><span>默认行数</span><input type="number" name="rows" min="1" max="120" required></label>
-            </div>
-          </div>
-          <label class="field pattern">
-            <span>分区布局（选填）</span>
-            <textarea name="pattern" rows="4" spellcheck="false" aria-describedby="warehouse-pattern-help"></textarea>
-            <p id="warehouse-pattern-help" class="hint">留空使用完整矩形。分区布局每行对应一行格子，用 A–Y 或 0–9 标记矩形分区，用点号留空。</p>
-          </label>
-          <fieldset class="fieldset">
-            <legend>允许放入的物品类型</legend>
-            <div id="warehouse-allowed-types" class="chips"></div>
-            <p class="hint">每种物品类型至少要有一个仓库可收纳。切换分类可继续编辑，最后一次保存全部设置。</p>
-          </fieldset>
-        </div>
-        <div class="card-foot">
-          <button type="submit" class="primary" disabled>保存仓库设置</button>
-          <p id="warehouse-settings-status" class="status" role="status"></p>
-        </div>
-      </form>
-    </details>
-
-    <details class="card">
-      <summary>
-        <div class="card-title">
           <h2>格子样式</h2>
           <p>各品质底色、格间距与鼠标悬浮反馈。</p>
         </div>
@@ -206,6 +171,12 @@
             <div id="item-attributes"></div>
           </div>
 
+          <div id="expansion-allowed" hidden>
+            <fieldset class="fieldset">
+              <legend>允许收纳的物品类型</legend>
+              <div id="expansion-allowed-types" class="chips"></div>
+            </fieldset>
+          </div>
           <section id="item-container" class="designer" hidden>
             <h3>容器设计器</h3>
             <div class="designer-actions">

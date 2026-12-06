@@ -7,8 +7,7 @@ export const types = {
   rig:{label:'胸挂',container:true},
   backpack:{label:'背包',container:true},
   secure:{label:'安全箱',container:true},
-  warehouse:{label:'仓库',container:true},
-  expansion:{label:'拓展仓库',container:true},
+  expansion:{label:'扩容仓库',container:true},
   medicine:{label:'药品',fields:{health:'生命恢复',stamina:'体力恢复',uses:'使用次数'}},
   ammunition:{label:'弹药',fields:{damage:'伤害',penetration:'穿透',count:'每盒数量'}},
   attachment:{label:'配件',fields:{handling:'操控修正',stability:'稳定修正'}},
@@ -25,6 +24,24 @@ export const qualities = [
   ['7','7 级 · 炫彩','rgba(67, 66, 81, 0.8)'],['weapon','武器 · 白','rgba(60, 60, 60, 0.8)']
 ];
 export const defaultQualityColors = Object.fromEntries(qualities.map(([id,,color])=>[id,color]));
+/* 品质描边/文字色，与仓库格子的 --quality-ink 一致。 */
+export const qualityInk = {1:'#C4C4C2',2:'#2ACA96',3:'#589FDC',4:'#9A71DC',5:'#D0814D',6:'#DA5758',7:'#656ADC'};
+/* 品质底色：纯色 + 一层斜向高光，7 级炫彩额外叠一层彩色渐变。 */
+export function qualityBackground(quality,color) {
+  return quality==='7'
+    ? 'linear-gradient(135deg, #9c79db42, transparent 42%, #60c6bd33), '+color
+    : 'linear-gradient(155deg, #ffffff0c, transparent 48%, #00000036), '+color;
+}
+/* 把品质色写进 CSS 变量，供邮件附件、领取弹窗等复用；没有品质时保持调用方自己的底色。 */
+export function applyQuality(node,quality,colors) {
+  if (!quality) return;
+  const color=colors?.[quality] ?? defaultQualityColors[quality];
+  if (!color) return;
+  node.dataset.quality=quality;
+  node.style.setProperty('--quality-color',color);
+  node.style.setProperty('--item-quality',qualityBackground(quality,color));
+  node.style.setProperty('--quality-ink',quality==='weapon' ? '#C4C4C2' : (qualityInk[quality] ?? '#C4C4C2'));
+}
 export const defaultContainerGap = 5;
 export const defaultItemGap = 3;
 export const defaultMobileItemGap = 2;
@@ -45,41 +62,40 @@ export const slots = {
 };
 export const wornSlots = ['helmet','armor','primary','secondary','sidearm','melee','rig','backpack','secure'];
 export const carriedAreas = ['rig','pockets','backpack','secure'];
-export const isWarehouseItem = type => type==='warehouse'||type==='expansion';
-export const warehouseCategories = {
-  weapons:{label:'武器仓库',allowed:['rifle','sidearm','melee','attachment']},
-  ammo:{label:'子弹仓库',allowed:['ammunition']},
-  equipment:{label:'装备仓库',allowed:['helmet','armor','rig','backpack','secure']},
-  medical:{label:'药品仓库',allowed:['repair','medicine','supply']},
-  keys:{label:'钥匙卡仓库',allowed:['key']},
-  collectibles:{label:'收集品仓库',allowed:['collectible','mandel']}
-};
-export const storedAreas = Object.keys(warehouseCategories);
-// 装备仓库默认 18 行，其余 12 行（与后台「仓库分区」设置一致）。
-const warehouseDefaultRows = {equipment:18};
-export const defaultWarehouses = Object.fromEntries(Object.entries(warehouseCategories).map(
-  ([area,{allowed}])=>[area,{allowed,grid:{columns:9,rows:warehouseDefaultRows[area] ?? 12}}]));
+export const isWarehouseItem = type => type==='warehouse';
+export const mainWarehouse='main';
+export const maxExpansionSlots=24;
+export const expansionSlot=number=>`expansion-${number}`;
+export const isExpansionSlot=area=>typeof area==='string' && /^expansion-[1-9]\d*$/.test(area)
+  && Number(area.slice('expansion-'.length))<=maxExpansionSlots;
+export const isStorageArea=area=>area===mainWarehouse||isExpansionSlot(area);
+export const defaultWarehouses={main:{label:'主仓库',grid:{columns:9,rows:12}}};
 export const warehouseUpgradeRows=3;
 export const warehouseMaxRows=120;
-export const warehouseUpgradeBlock='Z';
 
-export function warehouseGrid(area,settings=defaultWarehouses,upgrades={}) {
-  const base=Object.hasOwn(warehouseCategories,area) ? settings[area].grid : null;
-  if (!base) return null;
-  const rows=Math.min(warehouseMaxRows,base.rows+(upgrades[area] ?? 0)*warehouseUpgradeRows);
-  if (!base.pattern || rows===base.rows) return {...base,rows};
-  const pattern=[...base.pattern,...Array(rows-base.rows).fill(warehouseUpgradeBlock.repeat(base.columns))];
-  return {...base,rows,pattern};
+export function storageWarehouses(items,defs) {
+  const warehouses={...defaultWarehouses};
+  for (const {at,item,id} of items) {
+    if (!isExpansionSlot(at.slot)) continue;
+    const definition=defs.get(item);
+    if (definition?.type!=='expansion') continue;
+    warehouses[at.slot]={id,label:definition.name,grid:definition.grid,allowed:definition.allowedTypes};
+  }
+  return warehouses;
 }
 
-export function inventoryGrid(settings,upgrades) {
-  return (items,defs,area)=>storedAreas.includes(area)
-    ? warehouseGrid(area,settings,upgrades)
-    : getArea(items,defs,area);
+export function inventoryGrid(upgrades={}) {
+  return (items,defs,area)=>{
+    if (area===mainWarehouse) {
+      const {columns,rows}=defaultWarehouses.main.grid;
+      return {columns,rows:rows+(upgrades.main ?? 0)*warehouseUpgradeRows};
+    }
+    return getArea(items,defs,area);
+  };
 }
 export const pockets = {columns:5,rows:1,pattern:['ABCDE']};
 export const defaultSecureAutoValue = 15000;
-export const transferTypes=Object.keys(types).filter(type=>!isWarehouseItem(type));
+export const transferTypes=Object.keys(types);
 export const defaultSecureTypes=['ammunition','medicine','repair','supply','key','mandel','collectible'];
 const quickAccessTypes=new Set(['ammunition','medicine','repair','supply']);
 const smallLootTypes=new Set(['attachment','key','mandel','collectible']);
@@ -100,7 +116,7 @@ export function hasValidSecureValue(value) {
 }
 
 export function canPlaceInArea(definition,area,allowed=defaultSecureTypes,from=null,warehouses=defaultWarehouses) {
-  if (Object.hasOwn(warehouseCategories,area)) return warehouses[area].allowed.includes(definition.type);
+  if (isExpansionSlot(area)) return warehouses[area]?.allowed?.includes(definition.type) ?? false;
   return area!=='secure'||from?.area==='secure'||allowed.includes(definition.type);
 }
 
@@ -158,7 +174,6 @@ export function shape(type, value) {
   if (!Number.isInteger(columns) || columns<1 || columns>16 || !Number.isInteger(rows) || rows<1 || rows>120) {
     throw new Error('容器宽度需要为 1–16 格，高度需要为 1–120 格。');
   }
-  if (type==='warehouse' && columns!==9) throw new Error('仓库宽度固定为 9 格。');
   if (pattern != null && (!Array.isArray(pattern) || pattern.length!==rows
     || pattern.some(row => typeof row!=='string' || row.length!==columns || !/^[A-Z0-9.]+$/.test(row))
     || pattern.every(row => /^\.+$/.test(row)))) throw new Error('格子图的行列数须匹配容器，使用 A–Z、0–9 标记分区，点号表示空洞。');
@@ -175,7 +190,11 @@ export function shape(type, value) {
 }
 
 export function getArea(items, definitions, area) {
-  if (storedAreas.includes(area)) return warehouseGrid(area);
+  if (area===mainWarehouse) return defaultWarehouses.main.grid;
+  if (isExpansionSlot(area)) {
+    const definition=definitions.get(items.find(item=>item.at.slot===area)?.item);
+    return definition?.type==='expansion' ? definition.grid : null;
+  }
   if (area==='pockets') return pockets;
   if (!carriedAreas.includes(area)) return null;
   const container = items.find(item => item.at.slot===area);
@@ -189,7 +208,7 @@ export function itemSize(definition, rotated) {
 export function fits(items, definitions, item, at,getGrid=getArea) {
   const def = definitions.get(item.item);
   if (!def) return false;
-  if (at.slot) return slots[at.slot]?.[1]===def.type && !items.some(o => o.id!==item.id && o.at.slot===at.slot);
+  if (at.slot) return (isExpansionSlot(at.slot) ? def.type==='expansion' : slots[at.slot]?.[1]===def.type) && !items.some(o => o.id!==item.id && o.at.slot===at.slot);
   const grid = getGrid(items, definitions, at.area);
   if (!grid || !Number.isInteger(at.x) || !Number.isInteger(at.y) || at.x<0 || at.y<0) return false;
   const [w,h] = itemSize(def,at.rotated);
@@ -227,11 +246,12 @@ export function validInventory(items,definitions,getGrid=getArea) {
 }
 
 export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
-  getGrid=getArea,validate=validInventory,fallbackAreas=storedAreas,warehouses=defaultWarehouses
+  getGrid=getArea,validate=validInventory,warehouses=defaultWarehouses,fallbackAreas=Object.keys(warehouses)
 }={}) {
   const item=items.find(entry=>entry.id===action.id);
   if (!item) throw new Error('该物品已不在当前位置。');
   const from=item.at;
+  if (isExpansionSlot(from.slot)) throw new Error('请通过扩容箱管理卸载。');
   let target;
   if (Object.hasOwn(slots,action.slot ?? '')) {
     target={slot:action.slot};
@@ -242,7 +262,7 @@ export function relocate(items,defs,action,secureAllowed=defaultSecureTypes,{
     throw new Error('请选择有效的装备槽或格子。');
   }
   if (!canPlaceInArea(defs.get(item.item),target.area,secureAllowed,from,warehouses)) {
-    throw new Error(target.area==='secure'?'这种物品不能放入安全箱。':'该分类仓库不接收这种物品。');
+    throw new Error(target.area==='secure'?'这种物品不能放入安全箱。':'该扩容箱不接收这种物品。');
   }
   if (from.slot && from.slot!==target.slot && items.some(entry=>entry.at.area===from.slot)) {
     throw new Error('请先清空要卸下的容器。');

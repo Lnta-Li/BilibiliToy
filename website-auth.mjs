@@ -8,6 +8,8 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const dummySalt=randomBytes(16);
 const dummyPassword=randomBytes(32);
 const passwordKey=(password,salt)=>derive(password,salt,32,{N:32768,r:8,p:1,maxmem:64*1024*1024});
+// 每个 IP 每小时最多新建多少位游客。真人远低于该值，脚本/爬虫/批量预览会被挡在这里。
+const guestLimitPerHour=Math.max(1,Number(process.env.GUEST_LIMIT_PER_HOUR ?? 60));
 
 export function createWebsiteAuth(db, accounts) {
   db.exec(`
@@ -59,6 +61,7 @@ export function createWebsiteAuth(db, accounts) {
     visitor(token) {return token ? session.get(hash(token),Date.now())?.visitor : undefined;},
     logout(token) {if (token) removeSession.run(hash(token));},
     permitToy(ip,guest) {return permit((guest ? 'toy-guest:' : 'toy-register:')+ip,guest ? 40 : 10,60*60*1000);},
+    permitGuest(ip) {return permit('lobby-guest:'+ip,guestLimitPerHour,60*60*1000);},
     async authenticate(action,input,{visitor,createVisitor,ip,previous}) {
       const name=typeof input?.username==='string' ? input.username.trim().normalize('NFKC') : '';
       const username=name.toLowerCase();

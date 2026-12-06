@@ -1,12 +1,11 @@
 import {createHash} from 'node:crypto';
-import {qualityOf} from './public/inventory-model.js';
+import {qualityOf,isWarehouseItem} from './public/inventory-model.js';
 
 export const marketInterval=5*60*1000;
 const consumables=new Set(['ammunition','medicine','repair','supply']);
-const reserved=new Set(['warehouse','expansion']);
 
 export function isTradable(item) {
-  return !!item && !reserved.has(item.type);
+  return !!item && !isWarehouseItem(item.type);
 }
 
 export function marketCatalog(definitions) {

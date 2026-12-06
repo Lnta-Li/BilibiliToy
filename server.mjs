@@ -123,6 +123,10 @@ const json = (res, status, body) => {
 const adminSettingsPath = '/api/admin/settings/appearance';
 const adminHosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map(name => name + ':' + port));
 const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+// 游客凭据以前是会话 Cookie，浏览器一关就丢，回访即新建游客。改为 30 天持久化，
+// 与官网登录会话一致；注册时仍会显式清除，游客进度随账号升级。
+const guestCookieSeconds = 30 * 24 * 60 * 60;
+const guestCleanupMs = Math.max(0, Number(process.env.GUEST_CLEANUP_MINUTES ?? 15)) * 60 * 1000;
 
 function isLocalAdmin(req) {
   if (!loopbackAddresses.has(req.socket.remoteAddress)) return false;
@@ -180,6 +184,12 @@ function cookie(req,name,value,maxAge) {
   return name+'='+value+'; HttpOnly; SameSite=Lax; Path=/'+(maxAge===undefined ? '' : '; Max-Age='+maxAge)+(secure ? '; Secure' : '');
 }
 
+function guestLog(req,id) {
+  const ua=(req.headers['user-agent'] ?? '').slice(0,90);
+  const referer=(req.headers.referer ?? req.headers.origin ?? '').slice(0,90);
+  console.log(`[guest] ${new Date().toISOString()} created ${id.slice(0,8)} ip=${requestIp(req)} ua=${ua} ref=${referer}`);
+}
+
 function visitorFor(req,res,create=true) {
   if (req.toyVisitor) {
     if (!find.get(req.toyVisitor.id)) {
@@ -202,9 +212,18 @@ function visitorFor(req,res,create=true) {
   // 只有大厅入口负责建档，其余接口在没有访客凭据时直接拒绝，
   // 避免首屏并发请求各自新建一份无人使用的游客记录。
   if (!create) throw Object.assign(new Error('游戏会话尚未建立，请刷新后重试。'),{code:'SESSION_MISSING'});
+  // 无凭据的新访客建游客档案：先按 IP 限流，防止脚本、爬虫和批量预览
+  // 每次新上下文都灌一条账号；再发 30 天的游客凭据，让同一浏览器复用同一游客。
+  // 回环地址（本机联调）不限流，避免打断正常的浏览器测试；线上经 Caddy 反代后拿到真实 IP 才计数。
+  const clientIp=requestIp(req);
+  if (!loopbackAddresses.has(clientIp) && !websiteAuth.permitGuest(clientIp)) {
+    console.log(`[guest] ${new Date().toISOString()} rejected by limit ip=${clientIp} ua=${(req.headers['user-agent'] ?? '').slice(0,90)}`);
+    throw Object.assign(new Error('创建游客会话过于频繁，请稍后重试。'),{code:'GUEST_LIMIT'});
+  }
   const id = randomUUID();
   accounts.register(id,()=>save.run(id,JSON.stringify(defaults)));
-  res.setHeader('Set-Cookie',cookie(req,'toy_guest',id));
+  res.setHeader('Set-Cookie',cookie(req,'toy_guest',id,guestCookieSeconds));
+  guestLog(req,id);
   return {id,state:defaults};
 }
 
@@ -443,15 +462,6 @@ createServer(async (req, res) => {
       const {status,...result}=inventory.saveMarketSettings(body.value);
       return json(res,status,result);
     }
-    if (path==='/api/admin/warehouses') {
-      if (req.method==='GET') return json(res,200,{warehouses:inventory.warehouseSettings()});
-      if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
-      if (!isLocalWrite(req)) return json(res,403,{error:'请从本机后台保存。'});
-      const body=await readJson(req,32768);
-      if (body.error) return json(res,body.status,{error:body.error});
-      const {status,...result}=inventory.saveWarehouseSettings(body.value);
-      return json(res,status,result);
-    }
     if (path==='/api/admin/transfer-rules') {
       if (req.method==='GET') return json(res,200,inventory.transferRules());
       if (req.method!=='PUT') return json(res,405,{error:'请求方法不受支持。'});
@@ -626,6 +636,7 @@ createServer(async (req, res) => {
     } else res.end();
   } catch (error) {
     if (!res.headersSent && error.code==='PLAYER_BANNED') json(res,403,{code:error.code,error:error.message,ban:error.ban});
+    else if (!res.headersSent && error.code==='GUEST_LIMIT') json(res,429,{code:error.code,error:error.message});
     else if (!res.headersSent && error.code==='SESSION_MISSING') json(res,401,{code:error.code,error:error.message});
     else if (!res.headersSent && error.code==='TOY_SESSION_EXPIRED') json(res,401,{code:error.code,error:error.message});
     else if (!res.headersSent && error.code==='TOY_GUEST_UPGRADED') json(res,409,{code:error.code,error:error.message});
@@ -638,4 +649,17 @@ setInterval(()=>{
   try {inventory.marketTick();}
   catch(error) {console.error('Market tick failed:',error.message);}
 },1000).unref();
+
+// 定期清掉只有系统首登补给、没有任何真实进度的闲置游客，避免后台越积越多。
+// 进程启动 1 分钟后跑一次，之后每 guestCleanupMs 一次；GUEST_CLEANUP_MINUTES=0 可关闭。
+if (guestCleanupMs) {
+  const sweep=()=>{
+    try {
+      const {removed}=accounts.cleanupGuests(defaults,true,guestCleanupMs);
+      if (removed) console.log(`[guest] ${new Date().toISOString()} swept ${removed} idle guest accounts`);
+    } catch (error) {console.error('Guest cleanup failed:',error.message);}
+  };
+  setTimeout(sweep,60_000).unref();
+  setInterval(sweep,guestCleanupMs).unref();
+}
 

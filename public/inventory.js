@@ -1,5 +1,5 @@
 import {gameImage, setGameImage} from './game-assets.js';
-import {types,slots,wornSlots,carriedAreas,warehouseCategories,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
+import {types,slots,wornSlots,carriedAreas,mainWarehouse,isStorageArea,inventoryGrid,warehouseMaxRows,warehouseUpgradeRows,itemSize,qualityOf,defaultQualityColors,qualityInk as QUALITY_INK,qualityBackground,containerBlocks,defaultContainerGap,defaultItemGap,defaultMobileItemGap,defaultItemHover,currencyName,canPlaceInArea,fits,relocate} from './inventory-model.js';
 import {createMarketView} from './market-ui.js';
 import {showToast as message} from './toast.js';
 import {bindItemMenu,closeItemMenu} from './item-menu.js';
@@ -7,7 +7,6 @@ import {bindItemMenu,closeItemMenu} from './item-menu.js';
 const $=id=>document.getElementById(id);
 const cellLength=count=>'calc('+count+' * var(--inv-cell-size, 56px))';
 const SINGLE_CLICK_DELAY=500;
-const QUALITY_INK={1:'#C4C4C2',2:'#2ACA96',3:'#589FDC',4:'#9A71DC',5:'#D0814D',6:'#DA5758',7:'#656ADC'};
 let data;
 let defs=new Map();
 let dragging=null;
@@ -17,8 +16,8 @@ let loading;
 let card;
 let cardCleanup;
 let detailTimer;
-let activeWarehouse=Object.keys(warehouseCategories)[0];
-let draggedWarehouse=null;
+let activeWarehouse=mainWarehouse;
+let expansionManager;
 /* 手机端横向滑动拾起，纵向滑动交给滚动容器，长按打开菜单。 */
 const TOUCH_MENU_DELAY=380;
 const TOUCH_DRAG_SLOP=8;
@@ -29,7 +28,7 @@ let touchDrag=null;
 let lastTouchTap;
 let suppressClickUntil=0;
 const warehouseScroll=new Map();
-const getGrid=(items,definitions,area)=>inventoryGrid(data.warehouses,data.state.warehouseUpgrades)(items,definitions,area);
+const getGrid=(items,definitions,area)=>inventoryGrid(data.state.warehouseUpgrades)(items,definitions,area);
 const formatter=new Intl.NumberFormat('zh-CN');
 if (typeof BroadcastChannel==='function') {
   const channel=new BroadcastChannel('inventory-colors');
@@ -48,8 +47,6 @@ if (typeof BroadcastChannel==='function') {
     data.secureAllowed=event.data.secureAllowed;
     dragging?.slotChecks.clear();
   });
-  const warehouseUpdates=new BroadcastChannel('inventory-warehouses');
-  warehouseUpdates.addEventListener('message',()=>void openInventory());
 }
 const itemKind=type=>types[type].label;
 const slotIcons={
@@ -69,11 +66,6 @@ function element(tag,className,text) {
   if (className) node.className=className;
   if (text!=null) node.textContent=text;
   return node;
-}
-function qualityBackground(quality,color) {
-  return quality==='7'
-    ? 'linear-gradient(135deg, #9c79db42, transparent 42%, #60c6bd33), '+color
-    : 'linear-gradient(155deg, #ffffff0c, transparent 48%, #00000036), '+color;
 }
 function itemColor(node,item) {
   const quality=qualityOf(item);
@@ -206,7 +198,7 @@ function finishDrag() {
 function touchDropTarget(x,y) {
   const hit=document.elementFromPoint(x,y);
   if (!hit || !hit.closest('#inventory-screen')) return null;
-  const tab=hit.closest('.inv-warehouse-tab');
+  const tab=hit.closest('[data-warehouse-tab]');
   if (tab) return {kind:'tab',node:tab};
   const slot=hit.closest('[data-slot]');
   if (slot) return {kind:'slot',node:slot};
@@ -750,125 +742,370 @@ function board(area,grid) {
 }
 
 function warehouseSortButton() {
-  const button=element('button','depot-icon-button depot-sort');
+  const button=element('button','inv-warehouse-tab inv-warehouse-sort');
   button.type='button';
-  button.disabled=!data.state.items.some(item=>Object.hasOwn(warehouseCategories,item.at.area));
+  button.disabled=!data.state.items.some(item=>isStorageArea(item.at.area));
   button.title='一键整理全部仓库';
   button.setAttribute('aria-label',button.title);
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('aria-hidden','true');
-  const path=document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d','M3 5h11M3 10h8M3 15h5M18 6v12m-4-4 4 4 4-4');
-  path.setAttribute('fill','none');
-  path.setAttribute('stroke','currentColor');
-  path.setAttribute('stroke-width','1.8');
-  path.setAttribute('stroke-linecap','round');
-  path.setAttribute('stroke-linejoin','round');
-  svg.append(path);
-  button.append(svg);
+  button.append(warehouseIcon('sort'));
   button.addEventListener('click',()=>act({kind:'sortWarehouse'},'全部仓库已整理。'));
   return button;
 }
 
-const warehouseIcons={
-  weapons:'M3 9h13l2-2h4v3h-5l-3 3h-2l1 4h-3l-1-4H6l-1 2H2V9z M8 7h4',
-  ammo:'M5 5l2-2 2 2v13H5z M15 5l2-2 2 2v13h-4z M5 14h4m6 0h4M4 21h6m4 0h6',
-  equipment:'M6 4l3-1 1 4h4l1-4 3 1 2 5-2 3v9H6v-9L4 9z M9 14h6v4H9z',
-  medical:'M8 6V4h8v2 M3 7h18v13H3z M12 10v7m-3.5-3.5h7',
-  keys:'M3 5h18v14H3z M3 9h18 M7 14h4m-4 2h2',
-  collectibles:'M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9 M8 5.25l8 4.5'
-};
-const warehouseLabel=area=>warehouseCategories[area].label;
+const warehouseLabel=area=>data.warehouses[area].label;
 
-function warehouseIcon(area) {
+const warehouseSymbols={
+  main:'M3 10l9-6 9 6v10H3z M8 20v-8h8v8 M8 16h8',
+  weapons:'M3 6h18v5h-7l-2 4H9l-2 5H3l3-9H3z M8 11h6',
+  equipment:'M8 3l2 5h4l2-5 4 2v5l-2 3v8H6v-8l-2-3V5z M9 14h6v4H9z',
+  ammo:'M5 7l2-4 2 4v13H5z M15 7l2-4 2 4v13h-4z M5 15h4m6 0h4',
+  medical:'M3 8h18v12H3z M8 8V5h8v3 M12 11v6m-3-3h6',
+  keys:'M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M11 11l9 9m-4-4 3-3m-5 1 2-2',
+  collectibles:'M12 2l8 6v8l-8 6-8-6V8z M4 8l8 5 8-5m-8 5v9',
+  expansion:'M3 6h18v4H3z M5 10v10h14V10 M10 14h4',
+  sort:'M3 5h11M3 10h8M3 15h5M18 6v12m-4-4 4 4 4-4',
+  settings:'M10 3h4l.8 2.7 2 .9 2.5-1.3 2 3.4-1.9 2v2.6l1.9 2-2 3.4-2.5-1.3-2 .9L14 21h-4l-.8-2.7-2-.9-2.5 1.3-2-3.4 1.9-2v-2.6l-1.9-2 2-3.4 2.5 1.3 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
+  more:'M9 12h6m-3-3v6M3 7V3h4m10 0h4v4m0 10v4h-4m-10 0H3v-4'
+};
+const expansionIconTypes={
+  weapons:['rifle','sidearm','melee','attachment'], equipment:['helmet','armor','rig','backpack','secure'],
+  ammo:['ammunition'], medical:['medicine','repair','supply'], keys:['key'], collectibles:['mandel','collectible']
+};
+
+function warehouseIcon(name) {
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');
   svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d',warehouseIcons[area]);
+  path.setAttribute('d',warehouseSymbols[name]);
   svg.append(path);
   return svg;
+}
+
+function expansionIconName(allowed=[]) {
+  let best='expansion', matches=0;
+  for (const [icon,types] of Object.entries(expansionIconTypes)) {
+    const count=types.filter(type=>allowed.includes(type)).length;
+    if (count>matches) {best=icon;matches=count;}
+  }
+  return best;
+}
+
+function warehouseButton(area) {
+  const button=element('button','inv-warehouse-tab');
+  button.type='button';
+  button.dataset.warehouseTab=area;
+  button.title=warehouseLabel(area);
+  button.setAttribute('aria-label',button.title);
+  button.setAttribute('aria-pressed',String(activeWarehouse===area));
+  const icon=area===mainWarehouse ? 'main' : expansionIconName(data.warehouses[area].allowed);
+  button.dataset.warehouseIcon=icon;
+  button.append(warehouseIcon(icon));
+  button.addEventListener('click',()=>{
+    activeWarehouse=area;
+    closeCard();
+    renderWarehouse();
+  });
+  const canDrop=()=>!pending && dragging && dragging.item.at.area!==area
+    && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses);
+  button.addEventListener('dragover',event=>{
+    if (!canDrop()) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect='move';
+    button.classList.add('is-drop-target');
+  });
+  button.addEventListener('dragleave',()=>button.classList.remove('is-drop-target'));
+  button.addEventListener('drop',event=>{
+    button.classList.remove('is-drop-target');
+    if (!canDrop()) return;
+    event.preventDefault();
+    const {id}=dragging.item;
+    finishDrag();
+    void act({kind:'storeInWarehouse',area,id},'已存入'+warehouseLabel(area)+'。');
+  });
+  return button;
+}
+
+function expansionControl() {
+  const label='扩容箱管理';
+  const button=element('button','inv-warehouse-tab inv-expansion-control');
+  button.type='button';
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  button.setAttribute('aria-haspopup','dialog');
+  button.append(warehouseIcon('settings'));
+  button.addEventListener('click',openExpansionManager);
+  return button;
+}
+
+function expansionCard(unit,definition) {
+  const card=element('div','inv-expansion-card');
+  card.dataset.expansionCard=unit.id;
+  itemColor(card,definition);
+  const art=element('span','inv-expansion-art');
+  art.append(visual(definition));
+  const details=element('span','inv-expansion-detail');
+  const title=element('strong','',definition.name);
+  title.title=definition.name;
+  const meta=element('span','inv-expansion-meta');
+  const money=element('span','inv-expansion-money');
+  const coin=element('img');
+  coin.alt=currencyName;
+  coin.draggable=false;
+  setGameImage(coin,'icons/gold-icon.png');
+  money.append(coin,formatter.format(definition.value));
+  const {columns,rows}=definition.grid;
+  meta.append(element('span','',columns+'×'+rows),money);
+  details.append(title,meta);
+  card.append(art,details);
+  return card;
+}
+
+function expansionDropAction(id,slot,target,trash) {
+  if (!target) return null;
+  if (target===trash) return {kind:'uninstallExpansion',slot,id};
+  if (target.dataset.expansionBox) return {kind:'replaceExpansion',slot,id:target.dataset.expansionBox,replaces:id};
+  const destination=target.dataset.expansionSlot;
+  if (slot) return {kind:'moveExpansion',slot:destination,id};
+  if (target.dataset.installedBox) return {kind:'replaceExpansion',slot:destination,id,replaces:target.dataset.installedBox};
+  return {kind:'installExpansion',slot:destination,id};
+}
+
+function bindExpansionDrag(dialog,content,trash,change) {
+  let drag;
+  let suppressClick=false;
+  function clear() {
+    if (!drag) return;
+    drag.card.classList.remove('is-lifted');
+    drag.target?.classList.remove('is-drop-target');
+    drag.ghost?.remove();
+    trash.hidden=true;
+    drag=null;
+  }
+  dialog.addEventListener('pointerdown',event=>{
+    suppressClick=false;
+    if (drag || pending || event.button!==0) return;
+    const card=event.target.closest('[data-expansion-card]');
+    if (!card) return;
+    drag={card,slot:card.closest('[data-expansion-slot]')?.dataset.expansionSlot,id:card.dataset.expansionCard,
+      x:event.clientX,y:event.clientY,pointer:event.pointerId,rect:card.getBoundingClientRect()};
+    dialog.setPointerCapture(event.pointerId);
+  });
+  dialog.addEventListener('pointermove',event=>{
+    if (!drag || drag.pointer!==event.pointerId) return;
+    if (!drag.ghost) {
+      if (Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6) return;
+      suppressClick=true;
+      drag.ghost=drag.card.cloneNode(true);
+      drag.ghost.classList.add('inv-expansion-ghost');
+      drag.ghost.setAttribute('aria-hidden','true');
+      drag.ghost.style.width=drag.rect.width+'px';
+      drag.ghost.style.height=drag.rect.height+'px';
+      drag.card.classList.add('is-lifted');
+      dialog.append(drag.ghost);
+      if (drag.slot) trash.hidden=false;
+    }
+    event.preventDefault();
+    const x=event.clientX+drag.rect.left-drag.x;
+    const y=event.clientY+drag.rect.top-drag.y;
+    drag.ghost.style.transform='translate3d('+x+'px,'+y+'px,0)';
+    const hit=document.elementFromPoint(event.clientX,event.clientY);
+    const list=hit?.closest('.inv-expansion-list');
+    if (list) {
+      const rect=list.getBoundingClientRect();
+      if (event.clientY<rect.top+22) list.scrollTop-=14;
+      if (event.clientY>rect.bottom-22) list.scrollTop+=14;
+    }
+    const strip=drag.slot && trash.getBoundingClientRect();
+    const onTrash=strip && event.clientX>=strip.left && event.clientX<strip.right
+      && event.clientY>=strip.top && event.clientY<strip.bottom;
+    const target=onTrash ? trash : hit?.closest(drag.slot ? '[data-expansion-box],[data-expansion-slot]' : '[data-expansion-slot]');
+    drag.target?.classList.remove('is-drop-target');
+    drag.target=target?.dataset.expansionSlot===drag.slot && target!==trash && !target?.dataset.expansionBox ? null : target;
+    drag.target?.classList.add('is-drop-target');
+  });
+  dialog.addEventListener('pointerup',event=>{
+    if (!drag || drag.pointer!==event.pointerId) return;
+    const {target,slot,id,ghost,card}=drag;
+    const action=expansionDropAction(id,slot,target,trash);
+    const positions=action && new Map([...content.querySelectorAll('[data-expansion-card]')]
+      .map(card=>[card.dataset.expansionCard,(card.dataset.expansionCard===id ? ghost : card).getBoundingClientRect()]));
+    if (!action) {clear();return;}
+    target.classList.remove('is-drop-target');
+    trash.hidden=true;
+    drag=null;
+    void change(action,positions).finally(()=>{
+      card.classList.remove('is-lifted');
+      ghost.remove();
+    });
+  });
+  dialog.addEventListener('pointercancel',clear);
+  dialog.addEventListener('lostpointercapture',clear);
+  dialog.addEventListener('close',clear);
+  dialog.addEventListener('click',event=>{
+    if (!suppressClick) return;
+    suppressClick=false;
+    if (event.detail) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  },true);
+}
+
+function openExpansionManager() {
+  const dialog=element('dialog','inv-expansion-dialog');
+  const heading=element('h2','','扩容箱管理');
+  heading.id='inv-expansion-title';
+  dialog.setAttribute('aria-labelledby',heading.id);
+  const close=element('button','inv-expansion-close','×');
+  close.type='button';
+  close.setAttribute('aria-label','关闭扩容箱管理');
+  close.addEventListener('click',()=>dialog.close());
+  const header=element('header','inv-expansion-header');
+  header.append(heading,close);
+  const content=element('div','inv-expansion-columns');
+  const trash=element('div','inv-expansion-trash');
+  trash.hidden=true;
+  trash.setAttribute('aria-label','拖到这里卸载');
+  trash.append(warehouseIcon('trash'));
+  dialog.append(header,content,trash);
+  document.body.append(dialog);
+  let positions;
+  const notices={installExpansion:'扩容箱已安装。',uninstallExpansion:'扩容箱已放回主仓库。',
+    moveExpansion:'扩容箱槽位已更新。',replaceExpansion:'扩容箱已更换。'};
+  async function change(action,from) {
+    if (pending) return;
+    positions=from;
+    await act(action,notices[action.kind]);
+    positions=undefined;
+  }
+  function section(title) {
+    const panel=element('section','inv-expansion-panel');
+    const list=element('div','inv-expansion-list');
+    panel.append(element('h3','',title),list);
+    return {panel,list};
+  }
+  function update() {
+    const available=data.state.items.filter(unit=>Object.hasOwn(data.warehouses,unit.at.area)
+      && defs.get(unit.item)?.type==='expansion');
+    const slots=data.expansionSlots;
+    const owned=available.length+slots.filter(slot=>data.warehouses[slot]).length;
+    const inventory=section('扩容箱（已拥有 '+owned+'）');
+    const placements=section('扩容槽位（已解锁 '+slots.length+'）');
+    if (!available.length) {
+      const empty=element('div','inv-expansion-empty');
+      const buy=element('button','inv-expansion-buy','去交易行购买');
+      buy.type='button';
+      buy.addEventListener('click',()=>{
+        dialog.close();
+        marketView.browseCategory('expansion');
+        document.querySelector('[data-screen="market"]')?.click();
+      });
+      empty.append(element('p','','暂无可安装的扩容箱'),buy);
+      inventory.list.append(empty);
+    }
+    for (const unit of available) {
+      const card=expansionCard(unit,defs.get(unit.item));
+      card.dataset.expansionBox=unit.id;
+      inventory.list.append(card);
+    }
+    for (const [index,slot] of slots.entries()) {
+      const box=data.warehouses[slot];
+      const row=element('div','inv-expansion-slot');
+      row.dataset.expansionSlot=slot;
+      if (box) {
+        row.dataset.installedBox=box.id;
+        const unit=data.state.items.find(item=>item.id===box.id);
+        row.append(expansionCard(unit,defs.get(unit.item)));
+      } else row.append(element('span','','扩容仓库'+(index+1)));
+      placements.list.append(row);
+    }
+    const more=element('button','inv-expansion-slot inv-expansion-more');
+    const moreLabel='前往部门任务，解锁更多扩容槽';
+    more.type='button';
+    more.setAttribute('aria-label',moreLabel);
+    more.append(warehouseIcon('more'),element('span','',moreLabel));
+    more.addEventListener('click',()=>{
+      dialog.close();
+      document.querySelector('[data-screen="division"]')?.click();
+    });
+    placements.list.append(more);
+    const scroll=[...content.querySelectorAll('.inv-expansion-list')].map(list=>list.scrollTop);
+    content.replaceChildren(inventory.panel,placements.panel);
+    [inventory.list,placements.list].forEach((list,index)=>{list.scrollTop=scroll[index] ?? 0;});
+    if (positions && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const card of content.querySelectorAll('[data-expansion-card]')) {
+        const previous=positions.get(card.dataset.expansionCard);
+        if (!previous) continue;
+        const next=card.getBoundingClientRect();
+        if (previous.left===next.left && previous.top===next.top) continue;
+        const overlay=card.cloneNode(true);
+        overlay.classList.add('inv-expansion-ghost');
+        overlay.setAttribute('aria-hidden','true');
+        overlay.style.width=next.width+'px';
+        overlay.style.height=next.height+'px';
+        card.classList.add('is-lifted');
+        dialog.append(overlay);
+        const transform=rect=>'translate3d('+rect.left+'px,'+rect.top+'px,0)';
+        const animation=overlay.animate([{transform:transform(previous)},{transform:transform(next)}],
+          {duration:240,easing:'cubic-bezier(.2,.85,.27,1)',fill:'both'});
+        animation.finished.catch(()=>{}).finally(()=>{
+          overlay.remove();
+          card.classList.remove('is-lifted');
+        });
+      }
+    }
+    positions=undefined;
+  }
+  expansionManager={update};
+  bindExpansionDrag(dialog,content,trash,change);
+  let outside=false;
+  function isOutside(event) {
+    const rect=dialog.getBoundingClientRect();
+    return event.target===dialog && (event.clientX<rect.left || event.clientX>rect.right
+      || event.clientY<rect.top || event.clientY>rect.bottom);
+  }
+  dialog.addEventListener('pointerdown',event=>{outside=isOutside(event);});
+  dialog.addEventListener('click',event=>{if (outside && isOutside(event)) dialog.close();});
+  dialog.addEventListener('close',()=>{expansionManager=undefined;dialog.remove();});
+  dialog.showModal();
+  update();
+  close.focus();
 }
 
 function renderWarehouse() {
   const stock=$('inventory-warehouse');
   const focused=document.activeElement?.dataset.warehouseTab;
+  const sortFocused=document.activeElement?.classList.contains('inv-warehouse-sort');
   const oldPanel=stock.firstElementChild;
   const oldBody=oldPanel?.querySelector('.inv-compartment-body');
+  const tabsScroll=oldPanel?.querySelector('.inv-warehouse-tabs')?.scrollTop ?? 0;
   if (oldBody) warehouseScroll.set(oldPanel.dataset.compartment,[oldBody.scrollLeft,oldBody.scrollTop]);
+  if (!Object.hasOwn(data.warehouses,activeWarehouse)) activeWarehouse=mainWarehouse;
   const next=panel(activeWarehouse);
   stock.replaceChildren(next);
   const body=next.querySelector('.inv-compartment-body');
   [body.scrollLeft,body.scrollTop]=warehouseScroll.get(activeWarehouse) ?? [0,0];
 
   const tabs=next.querySelector('.inv-warehouse-tabs');
-  const order=data.state.warehouseOrder ?? Object.keys(warehouseCategories);
-  const reorder=(area,index)=>{
-    const previous=order.indexOf(area);
-    if (previous===index || index<0 || index>=order.length) return;
-    const updated=order.filter(key=>key!==area);
-    updated.splice(index,0,area);
-    void act({kind:'reorderWarehouses',order:updated},'仓库顺序已保存。');
+  const main=warehouseButton(mainWarehouse);
+  const installed=data.expansionSlots.filter(slot=>data.warehouses[slot]).map(warehouseButton);
+  const sort=warehouseSortButton();
+  const divider=()=>{
+    const line=element('span','inv-warehouse-divider');
+    line.setAttribute('aria-hidden','true');
+    return line;
   };
-  const buttons=order.map(area=>{
-    const button=element('button','inv-warehouse-tab');
-    button.type='button';
-    button.dataset.warehouseTab=area;
-    button.title=warehouseLabel(area);
-    button.setAttribute('aria-label',button.title);
-    button.setAttribute('aria-pressed',String(activeWarehouse===area));
-    button.draggable=true;
-    button.append(warehouseIcon(area));
-    button.addEventListener('click',()=>{
-      activeWarehouse=area;
-      closeCard();
-      renderWarehouse();
-    });
-    button.addEventListener('keydown',event=>{
-      if (event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
-        event.preventDefault();
-        reorder(area,order.indexOf(area)+(event.key==='ArrowUp' ? -1 : 1));
-      }
-    });
-    button.addEventListener('dragstart',event=>{
-      if (!button.draggable || pending) {event.preventDefault();return;}
-      draggedWarehouse=area;
-      event.dataTransfer.effectAllowed='move';
-      event.dataTransfer.setData('text/plain',area);
-    });
-    button.addEventListener('dragend',()=>{draggedWarehouse=null;});
-    button.addEventListener('dragover',event=>{
-      const canReorder=draggedWarehouse && draggedWarehouse!==area;
-      const canStore=dragging && dragging.item.at.area!==area
-        && canPlaceInArea(dragging.definition,area,data.secureAllowed,dragging.item.at,data.warehouses);
-      if (pending || (!canReorder && !canStore)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect='move';
-      button.classList.add('is-drop-target');
-    });
-    button.addEventListener('dragleave',()=>button.classList.remove('is-drop-target'));
-    button.addEventListener('drop',event=>{
-      event.preventDefault();
-      button.classList.remove('is-drop-target');
-      if (draggedWarehouse) {
-        reorder(draggedWarehouse,order.indexOf(area));
-        draggedWarehouse=null;
-      } else if (dragging && dragging.item.at.area!==area) {
-        const {id}=dragging.item;
-        finishDrag();
-        void act({kind:'storeInWarehouse',area,id},'已存入'+warehouseLabel(area)+'。');
-      }
-    });
-    return button;
-  });
-  tabs.replaceChildren(...buttons);
-  if (focused) buttons.find(button=>button.dataset.warehouseTab===focused)?.focus({preventScroll:true});
+  tabs.replaceChildren(main,divider(),...installed,...(installed.length ? [divider()] : []),sort,expansionControl());
+  tabs.scrollTop=tabsScroll;
+  if (focused) [main,...installed].find(button=>button.dataset.warehouseTab===focused)?.focus({preventScroll:true});
+  if (sortFocused) sort.focus({preventScroll:true});
 }
 
 function panel(area) {
   const block=element('section','inv-compartment');
-  const storage=Object.hasOwn(warehouseCategories,area);
+  const storage=isStorageArea(area);
   const title=storage?warehouseLabel(area):area==='pockets'?'口袋':slots[area][0];
   const grid=getGrid(data.state.items,defs,area);
   block.dataset.compartment=area;
@@ -882,14 +1119,14 @@ function panel(area) {
     },0);
     const capacity=grid.pattern ? grid.pattern.join('').replaceAll('.','').length : grid.columns*grid.rows;
     actions.append(element('span','depot-bar-count',used+'/'+capacity));
-    if (storage) {
+    if (area===mainWarehouse) {
       const upgrade=element('button','depot-icon-button inv-upgrade',grid.rows>=warehouseMaxRows?'已满级':'升级');
       upgrade.type='button';
       upgrade.disabled=grid.rows>=warehouseMaxRows;
       upgrade.title=upgrade.disabled?'仓库已升至上限':'增加 '+Math.min(warehouseUpgradeRows,warehouseMaxRows-grid.rows)+' 行';
       upgrade.setAttribute('aria-label',title+upgrade.textContent);
       upgrade.addEventListener('click',()=>act({kind:'upgradeWarehouse',area},title+'已升级。'));
-      actions.append(warehouseSortButton(),upgrade);
+      actions.append(upgrade);
     }
   }
   if (actions.childElementCount) bar.append(actions);
@@ -902,7 +1139,7 @@ function panel(area) {
     const content=element('div','inv-warehouse-content');
     const tabs=element('nav','inv-warehouse-tabs');
     tabs.id='inventory-warehouse-tabs';
-    tabs.setAttribute('aria-label','仓库分类');
+    tabs.setAttribute('aria-label','仓库切换与扩容管理');
     content.append(layout,tabs);
     block.append(content);
   } else block.append(layout);
@@ -1175,6 +1412,7 @@ function render({market=true}={}) {
     }
   }
   renderWarehouse();
+  expansionManager?.update();
   if (Number.isSafeInteger(data.state.balance)) $('coins').textContent=formatter.format(data.state.balance);
   if (market) marketView.render();
 }
@@ -1185,7 +1423,7 @@ async function act(action,success) {
   const previous=data;
   const moving=action.kind==='move';
   const sorting=action.kind==='sortWarehouse';
-  const market=!moving&&!sorting&&!['upgradeWarehouse','reorderWarehouses','storeInWarehouse'].includes(action.kind);
+  const market=!moving&&!sorting&&!['upgradeWarehouse','storeInWarehouse'].includes(action.kind);
   const preview=moving && action.area && data.state.items.find(item=>item.id===action.id);
   let previewItems;
   if (preview) {
@@ -1210,13 +1448,16 @@ async function act(action,success) {
       body.scrollTop=0;
       body.scrollLeft=0;
     }
-    message(typeof success==='function' ? success(result) : success);
+    if (success) message(typeof success==='function' ? success(result) : success);
+    return result;
   } catch(error){
     if (preview && data.state.revision===previous.state.revision) {
       data=previous;
       render({market:false});
     }
-    message(error.message||'操作未保存，请重试。',{error:true});
+    const failure=error.message||'操作未保存，请重试。';
+    message(failure,{error:true});
+    return {error:failure};
   }
   finally{pending=false;}
 }

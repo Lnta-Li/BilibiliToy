@@ -1,4 +1,5 @@
 let timer;
+const observedDialogs=new WeakSet();
 
 export function showToast(text,{error=false,duration=2800}={}) {
   const toast=document.getElementById('notice');
@@ -11,6 +12,14 @@ export function showToast(text,{error=false,duration=2800}={}) {
   if (!text) return;
   const owner=document.querySelector('dialog[open]') ?? document.body;
   if (toast.parentElement!==owner) owner.append(toast);
+  if (owner!==document.body && !observedDialogs.has(owner)) {
+    observedDialogs.add(owner);
+    owner.addEventListener('close',()=>{
+      if (toast.parentElement!==owner) return;
+      document.body.append(toast);
+      if (popover && toast.textContent) toast.showPopover();
+    });
+  }
   if (popover) toast.showPopover();
   timer=setTimeout(()=>{
     if (popover && toast.matches(':popover-open')) toast.hidePopover();

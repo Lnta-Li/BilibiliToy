@@ -1,7 +1,7 @@
-import {canPlaceInArea,carriedAreas,defaultSecureAutoValue,defaultTransferRules,firstFree,getArea,relocate,slots,storedAreas,validInventory,wornSlots} from './public/inventory-model.js';
+import {canPlaceInArea,carriedAreas,defaultSecureAutoValue,defaultTransferRules,firstFree,getArea,relocate,slots,mainWarehouse,validInventory,wornSlots} from './public/inventory-model.js';
 
 export function createInventoryActions({
-  outsideAreas=storedAreas,
+  outsideAreas=[mainWarehouse],
   equippedSlots=wornSlots,
   rules=defaultTransferRules,
   secureAutoValue=defaultSecureAutoValue,

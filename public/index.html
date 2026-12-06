@@ -217,11 +217,13 @@
   <div id="market-confirm-content" class="market-confirm-content"></div>
 </dialog>
 </div>
-<dialog id="guest-account" class="account-dialog" aria-labelledby="guest-account-title" aria-describedby="guest-account-body">
-  <div class="guest-account-mark" aria-hidden="true">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="3.4"/><path d="M5.4 20c.5-3.8 2.9-5.9 6.6-5.9s6.1 2.1 6.6 5.9"/></svg>
+<dialog id="guest-account" class="account-dialog account-guest" aria-labelledby="guest-account-title" aria-describedby="guest-account-body">
+  <div class="account-guest-heading">
+    <span class="guest-account-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="3.4"/><path d="M5.4 20c.5-3.8 2.9-5.9 6.6-5.9s6.1 2.1 6.6 5.9"/></svg>
+    </span>
+    <h2 id="guest-account-title"></h2>
   </div>
-  <h2 id="guest-account-title"></h2>
   <p id="guest-account-body"></p>
   <form method="dialog" class="account-actions">
     <button id="guest-sign-in" class="primary" type="button">登录 / 注册</button>
