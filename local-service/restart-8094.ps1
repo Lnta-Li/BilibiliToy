@@ -41,18 +41,42 @@ function Stop-LobbyProcess {
   return $killed
 }
 
-# 只清「以 server.mjs 结尾」的 node 命令行，带绝对路径的进程不碰，避免误杀别的项目。
+# 只清本项目以 server.mjs 启动的 node。正则必须要求 server.mjs 前面是空白/引号/分隔符，
+# 否则 'mcp-server.mjs'、'host-daemon.mjs' 这类命令行会被误伤（2026-12-07 真踩过，杀掉了 WorkBuddy 的 MCP 进程）。
+function Get-StrayNode {
+  @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -match '(^|[\s"''\\/])server\.mjs"?\s*$' } |
+    Select-Object -ExpandProperty ProcessId)
+}
+
+# 只匹配「-File ...\run-8094.ps1」这种真正的守护进程。
+# 不能用 *run-8094.ps1* 模糊匹配：调用方（cmd / 工具会话 / 另一个脚本）的命令行里也会出现这个路径，
+# 直接杀会把自己所在的会话干掉（2026-12-07 踩过，命令返回 -1）。
+function Get-Guard {
+  @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -match '-File\s+"?[^"]*run-8094\.ps1"?\s*$' } |
+    Select-Object -ExpandProperty ProcessId)
+}
+
+# 守护启动器还活着会在 10 秒后把 node 拉回来，必须一起清，否则刚起的 node 立刻被顶掉。
 function Stop-StrayServer {
-  $targets = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -match 'server\.mjs"?\s*$' })
-  # 守护启动器若还活着，会在 10 秒后把 node 拉回来抢端口，一并停掉。
-  $guards = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like '*run-8094.ps1*' })
-  foreach ($p in ($targets + $guards)) {
-    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
-    Write-Host ("  已结束残留进程 PID " + $p.ProcessId + "：" + $p.CommandLine) -ForegroundColor DarkGray
+  $count = 0
+  foreach ($procId in @(Get-StrayNode) + @(Get-Guard)) {
+    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+    Write-Host ("  已结束残留进程 PID " + $procId) -ForegroundColor DarkGray
+    $count++
   }
-  return ($targets.Count + $guards.Count)
+  return $count
+}
+
+# 「端口空闲」不代表干净：卡死的 node 可能没监听却仍持有 lobby.sqlite，这时直接启动会再次抢锁卡死。
+function Wait-Clean([int]$seconds = 10) {
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $deadline) {
+    if ((@(Get-LobbyPid).Count -eq 0) -and (@(Get-StrayNode).Count -eq 0) -and (@(Get-Guard).Count -eq 0)) { return $true }
+    Start-Sleep -Milliseconds 300
+  }
+  return $false
 }
 
 function Test-PortOpen {
@@ -96,8 +120,10 @@ function Wait-TaskReady([int]$seconds = 12) {
   return $false
 }
 
-# 先快速等端口 listen（node 正常 2 秒内就绪），端口始终不开就没必要耗满窗口。
-function Wait-Alive([int]$seconds = 20, [int]$portSeconds = 6) {
+# 先等端口 listen，再等 HTTP 200。窗口放宽到 15/45 秒：数据库恢复或磁盘偶尔抖动时
+# node 可能十几秒才 listen，过早判失败会触发「补刀」杀掉本已正在恢复的 node，越重启越卡。
+# 2026-12-07 14:42 那次就是 6+20 秒窗口误判，node 其实在 14:44 自己起来了。
+function Wait-Alive([int]$seconds = 45, [int]$portSeconds = 15) {
   $portDeadline = (Get-Date).AddSeconds($portSeconds)
   while ((Get-Date) -lt $portDeadline) {
     if (Test-PortOpen) { break }
@@ -116,13 +142,15 @@ function Restart-Once {
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
   $killed = Stop-LobbyProcess
   if ($killed.Count) { Write-Host ("  已结束 PID " + ($killed -join ', ')) -ForegroundColor DarkGray }
-  $null = Wait-PortFree 8
-  if (-not (Wait-TaskReady 12)) {
-    Write-Host '  任务实例仍未结束，强制清理...' -ForegroundColor Yellow
+  if (-not (Wait-Clean 4)) {
     $null = Stop-StrayServer
-    $null = Wait-PortFree 8
-    $null = Wait-TaskReady 8
+    if (-not (Wait-Clean 6)) {
+      Write-Host '  仍有残留进程，再清一次...' -ForegroundColor Yellow
+      $null = Stop-StrayServer
+      $null = Wait-Clean 4
+    }
   }
+  $null = Wait-TaskReady 12
   Start-ScheduledTask -TaskName $taskName
 }
 
@@ -137,17 +165,17 @@ if ($before.Count) {
 
 Write-Host '停止并重启...' -ForegroundColor Cyan
 Restart-Once
-$ok = Wait-Alive 20 6
+$ok = Wait-Alive 45 15
 
 if (-not $ok) {
   Write-Host '第一轮探活失败，清理所有本项目残留 node 进程后重试...' -ForegroundColor Yellow
   Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
   $null = Stop-StrayServer
   $null = Stop-LobbyProcess
-  $null = Wait-PortFree 8
+  $null = Wait-Clean 8
   $null = Wait-TaskReady 10
   Start-ScheduledTask -TaskName $taskName
-  $ok = Wait-Alive 25 8
+  $ok = Wait-Alive 45 15
 }
 
 $total.Stop()

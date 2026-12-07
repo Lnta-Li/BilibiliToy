@@ -17,6 +17,9 @@ const resolvePublic = name => new URL('./public/' + name, import.meta.url);
 const catalog = JSON.parse(readFileSync(resolvePublic('catalog.json'), 'utf8'));
 const db = new DatabaseSync(process.env.TOY_DB || fileURLToPath(new URL('./lobby.sqlite', import.meta.url)));
 db.exec('PRAGMA busy_timeout=2000');
+// WAL 模式：进程被强杀后不会留下阻塞启动的 hot journal，读写不互斥。
+// 2026-12-07 多次「重启失败但服务随后自己起来」都是 delete 模式的回滚日志恢复拖慢了启动。
+db.exec('PRAGMA journal_mode=WAL');
 const appearance = createAppearanceSettings(db);
 const operators = createOperators(db);
 const inventory = createInventory(db,{startingCoins:catalog.profile.coins});

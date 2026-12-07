@@ -783,7 +783,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   overflow: hidden;
   color: #f6f8fa;
   font-size: 11px;
-  font-weight: 300;
+  font-weight: 600;
   line-height: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
