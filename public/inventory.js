@@ -670,8 +670,8 @@ function gridPart(area,grid,block) {
     const image=visual(definition);
     if (item.at.rotated && image.tagName==='IMG') {
       image.classList.add('inv-rotated');
-      image.style.width='calc('+cellLength(itemHeight)+' - 9px)';
-      image.style.height='calc('+cellLength(itemWidth)+' - 9px)';
+      image.style.width='calc('+cellLength(itemHeight)+' - 9 * var(--m-u, 1px))';
+      image.style.height='calc('+cellLength(itemWidth)+' - 9 * var(--m-u, 1px))';
     }
     tile.append(image,nameBlock(definition));
     const meta=metaNode(definition);
@@ -695,7 +695,7 @@ function board(area,grid) {
   wrapper.classList.add('inv-segmented');
   wrapper.style.setProperty('--board-cols',columns);
   wrapper.style.setProperty('--rows',rows);
-  wrapper.style.setProperty('--gap',(data.containerGap ?? defaultContainerGap)+'px');
+  wrapper.style.setProperty('--gap',`calc(${data.containerGap ?? defaultContainerGap} * var(--m-u, 1px))`);
   for (const block of blocks) {
     const part=gridPart(area,grid,block);
     part.style.setProperty('--block-x',block.x);
@@ -1348,7 +1348,7 @@ function render({market=true}={}) {
   const hover=data.itemHover ?? defaultItemHover;
   const screen=$('inventory-screen');
   const itemGap=TOUCH_DRAG_ENABLED ? data.mobileItemGap ?? defaultMobileItemGap : data.itemGap ?? defaultItemGap;
-  screen.style.setProperty('--inv-item-inset',itemGap/2+'px');
+  screen.style.setProperty('--inv-item-inset',`calc(${itemGap/2} * var(--m-u, 1px))`);
   screen.style.setProperty('--inv-item-hover-brightness',hover.brightness);
   screen.style.setProperty('--inv-item-hover-border',hover.borderWidth+'px');
   defs=new Map(data.definitions.map(item=>[item.id,item]));

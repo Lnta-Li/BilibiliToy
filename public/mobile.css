@@ -6,6 +6,10 @@
    原样式文件保持原样。
    设计基准：844 × 390 横屏（iPhone 12/13/14），两侧留刘海安全区，
    顶部右侧留小程序胶囊按钮区，所有控件按触屏尺寸放大。
+   等比缩放：--m-u = 100vw / 844，即设计稿 1px 在基准机上的长度。
+   新增或改版的界面，布局尺寸、字号、间距一律写成 calc(<设计稿px> * var(--m-u))，
+   不同分辨率下只整体缩放，排版（换行、列数、相对位置）不得变化。
+   1px 发丝边框与系统安全区 env() 不参与缩放；旧界面按改版节奏逐步迁移。
    ============================================================ */
 
 .rotate-hint { display: none; }
@@ -13,7 +17,8 @@
 html[data-device="mobile"] {
   /* 横屏两侧统一安全区：取左右 env 的较大值，旋转方向不影响 */
   --m-notch: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
-  --m-lobby-inset: 4px;
+  --m-u: calc(100vw / 844);
+  --m-lobby-inset: calc(4 * var(--m-u));
   --m-header-height: 40px;
   --m-dialog-side: calc(var(--m-notch) + 8px);
   --m-dialog-top: calc(max(var(--m-header-height), env(safe-area-inset-top)) + 8px);
@@ -85,16 +90,16 @@ html[data-device="mobile"] .strategy-back {
   top: var(--m-vt, 0px);
   z-index: 6;
   display: grid;
-  grid-template-columns: 34px;
-  grid-template-rows: 65px;
+  grid-template-columns: calc(34 * var(--m-u));
+  grid-template-rows: calc(65 * var(--m-u));
   align-content: start;
   align-items: center;
   justify-items: center;
-  width: clamp(52px, 11vw, 96px);
+  width: calc(93 * var(--m-u));
   height: var(--m-vh, 100dvh);
   min-height: 0;
   /* 图标留在原按钮位置：顶部 16px、左侧安全区偏移，不垂直居中 */
-  padding: 16px 0 0 calc(env(safe-area-inset-left, 0px) * .28 + 6px);
+  padding: calc(16 * var(--m-u)) 0 0 calc(env(safe-area-inset-left, 0px) * .28 + 6 * var(--m-u));
   border: 0;
   border-radius: 0;
   background: linear-gradient(90deg, #0ff79861, transparent);
@@ -385,15 +390,18 @@ html[data-device="mobile"] .roster-option[aria-pressed="true"]::after { bottom: 
    仓库：左侧装备+容器合并滚动区，右侧纯仓库（右对齐、格子撑满）
    ============================================================ */
 html[data-device="mobile"] .inventory-screen {
-  /* 两列边框、内边距、栏间距、分类按钮及滚动条共预留 104px。 */
-  --inv-cell-size: max(1px, min(42px, calc((100vw - 2 * var(--m-notch) - 104px - var(--inv-carried-gaps, 20px) - 2 * var(--inv-cell-border-width, 1px)) / (9 + var(--inv-carried-cols, 5)))));
-  padding: 2px 6px calc(4px + env(safe-area-inset-bottom));
-  font-size: 12px;
+  /* 等比缩放：格子尺寸由「左右两栏刚好填满一行」推导。
+     166u = 屏边距 12 + 栏间距 6 + 装备栏内衬 10 + 容器图标 75 + 容器与棋盘间距 5 + 仓库栏固定预留 58；
+     另扣装备栏左右 2px 发丝边框、(cols-1) 个棋盘内缝和两条格线，
+     保证在任何分辨率下都同一行排布，剩余宽度不再决定是否换行。 */
+  --inv-cell-size: max(1px, calc((100vw - 2 * var(--m-notch) - 166 * var(--m-u) - 5 * (var(--inv-carried-cols, 5) - 1) * var(--m-u) - 2px - 2 * var(--inv-cell-border-width, 1px)) / (9 + var(--inv-carried-cols, 5))));
+  padding: calc(2 * var(--m-u)) calc(6 * var(--m-u)) calc(4 * var(--m-u) + env(safe-area-inset-bottom));
+  font-size: calc(12 * var(--m-u));
 }
 html[data-device="mobile"] .inventory-content {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
-  gap: 6px;
+  gap: calc(6 * var(--m-u));
   align-items: stretch;
   overflow: hidden;
 }
@@ -401,125 +409,149 @@ html[data-device="mobile"] .inv-equip-list {
   grid-column: 1;
   grid-row: 1;
   display: block;
-  padding: 5px;
+  padding: calc(5 * var(--m-u));
   overflow: auto;
-  border-radius: 6px;
+  border-radius: calc(6 * var(--m-u));
 }
 html[data-device="mobile"] .inv-carried-area { display: none; }
 html[data-device="mobile"] .inv-side {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(6 * var(--m-u));
   min-height: 100%;
 }
 html[data-device="mobile"] .inv-equip-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: calc(4 * var(--m-u));
 }
-html[data-device="mobile"] .inv-equip { height: 50px; }
+html[data-device="mobile"] .inv-equip { height: calc(50 * var(--m-u)); }
 html[data-device="mobile"] .inv-equip[data-slot="primary"],
 html[data-device="mobile"] .inv-equip[data-slot="secondary"] { grid-column: span 1; }
 html[data-device="mobile"] .inv-side .inv-compartment { flex: none; min-height: 0; }
 html[data-device="mobile"] .inv-side .inv-compartment-body {
+  /* 容器图标与棋盘固定同一行；格子公式已保证放得下，不用换行做兜底 */
   flex: none;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
-  gap: 5px;
+  gap: calc(5 * var(--m-u));
   overflow: visible;
 }
-html[data-device="mobile"] .inv-container-tile { width: 75px; height: 75px; }
+html[data-device="mobile"] .inv-container-tile {
+  width: calc(75 * var(--m-u));
+  height: calc(75 * var(--m-u));
+}
 html[data-device="mobile"] .inv-container-tile .inv-tile-name { display: none; }
 html[data-device="mobile"] .inv-container-tile .inv-tile-stat {
-  right: 2px;
-  bottom: 2px;
-  font-size: 8.5px;
-  line-height: 11px;
+  right: calc(2 * var(--m-u));
+  bottom: calc(2 * var(--m-u));
+  font-size: calc(8.5 * var(--m-u));
+  line-height: calc(11 * var(--m-u));
 }
 html[data-device="mobile"] .inv-side .depot-bar {
-  min-height: 24px;
-  padding: 2px 5px;
-  margin-bottom: 4px;
+  min-height: calc(24 * var(--m-u));
+  padding: calc(2 * var(--m-u)) calc(5 * var(--m-u));
+  margin-bottom: calc(4 * var(--m-u));
 }
-html[data-device="mobile"] .inv-side .depot-bar-title { font-size: 10px; }
-html[data-device="mobile"] .inv-side .depot-bar-count { font-size: 10px; }
+html[data-device="mobile"] .inv-side .depot-bar-title { font-size: calc(10 * var(--m-u)); }
+html[data-device="mobile"] .inv-side .depot-bar-count { font-size: calc(10 * var(--m-u)); }
 
+html[data-device="mobile"] .inv-tile > img,
+html[data-device="mobile"] .inv-equip > img {
+  width: calc(100% - 8 * var(--m-u));
+  height: calc(100% - 12 * var(--m-u));
+  filter: drop-shadow(0 calc(2 * var(--m-u)) calc(3 * var(--m-u)) #0009);
+}
 html[data-device="mobile"] .inv-tile-name span,
-html[data-device="mobile"] .slot-name span { font-size: 8px; line-height: 12px; }
-html[data-device="mobile"] .slot-caption { font-size: 7px; line-height: 12px; }
-html[data-device="mobile"] .inv-tile-stat { font-size: 7px; line-height: 12px; }
+html[data-device="mobile"] .slot-name span { font-size: calc(8 * var(--m-u)); line-height: calc(12 * var(--m-u)); }
+html[data-device="mobile"] .slot-caption { font-size: calc(7 * var(--m-u)); line-height: calc(12 * var(--m-u)); }
+html[data-device="mobile"] .inv-tile-stat { font-size: calc(7 * var(--m-u)); line-height: calc(12 * var(--m-u)); }
 html[data-device="mobile"] .inv-symbol,
-html[data-device="mobile"] .inv-empty { font-size: 10.5px; }
+html[data-device="mobile"] .inv-empty { font-size: calc(10.5 * var(--m-u)); }
 
 /* 右侧仓库：以格子宽度为准，紧贴右侧安全区 */
 html[data-device="mobile"] .inv-stock {
   grid-column: 2;
   grid-row: 1;
-  inline-size: calc(9 * var(--inv-cell-size) + var(--inv-cell-border-width, 1px) + 58px);
+  inline-size: calc(9 * var(--inv-cell-size) + var(--inv-cell-border-width, 1px) + 58 * var(--m-u));
   max-inline-size: 100%;
   justify-self: end;
-  gap: 3px;
-  padding: 5px;
+  gap: calc(3 * var(--m-u));
+  padding: calc(5 * var(--m-u));
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: calc(6 * var(--m-u));
 }
 html[data-device="mobile"] .inv-stock .inv-compartment { flex: 1; min-height: 0; }
 html[data-device="mobile"] .inv-stock .depot-bar {
-  min-height: 28px;
-  padding: 2px 6px;
-  margin-bottom: 3px;
-  border-radius: 3px;
+  min-height: calc(28 * var(--m-u));
+  padding: calc(2 * var(--m-u)) calc(6 * var(--m-u));
+  margin-bottom: calc(3 * var(--m-u));
+  border-radius: calc(3 * var(--m-u));
 }
-html[data-device="mobile"] .depot-bar-title { font-size: 10px; }
-html[data-device="mobile"] .depot-bar-count { font-size: 10px; }
-html[data-device="mobile"] .depot-bar-actions { gap: 4px; }
-html[data-device="mobile"] .depot-icon-button { width: 24px; height: 24px; }
-html[data-device="mobile"] .depot-icon-button svg { width: 14px; height: 14px; }
+html[data-device="mobile"] .depot-bar-title { font-size: calc(10 * var(--m-u)); }
+html[data-device="mobile"] .depot-bar-count { font-size: calc(10 * var(--m-u)); }
+html[data-device="mobile"] .depot-bar-actions { gap: calc(4 * var(--m-u)); }
+html[data-device="mobile"] .depot-icon-button {
+  width: calc(24 * var(--m-u));
+  height: calc(24 * var(--m-u));
+}
+html[data-device="mobile"] .depot-icon-button svg {
+  width: calc(14 * var(--m-u));
+  height: calc(14 * var(--m-u));
+}
 html[data-device="mobile"] .inv-upgrade.depot-icon-button {
   width: auto;
-  padding-inline: 5px;
-  font-size: 10.5px;
+  padding-inline: calc(5 * var(--m-u));
+  font-size: calc(10.5 * var(--m-u));
   white-space: nowrap;
 }
 html[data-device="mobile"] .inv-stock .inv-board { margin: 0; }
 html[data-device="mobile"] .inv-warehouse-content {
-  grid-template-columns: minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) calc(30 * var(--m-u));
   grid-template-rows: minmax(0, 1fr);
-  gap: 4px;
+  gap: calc(4 * var(--m-u));
 }
 html[data-device="mobile"] .inv-warehouse-tabs {
   order: 0;
   flex: none;
   flex-direction: column;
-  gap: 4px;
-  width: 30px;
+  gap: calc(4 * var(--m-u));
+  width: calc(30 * var(--m-u));
   height: auto;
   overflow: hidden auto;
   padding-bottom: 0;
 }
 html[data-device="mobile"] .inv-warehouse-tab {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  flex: 0 0 calc(30 * var(--m-u));
+  width: calc(30 * var(--m-u));
+  height: calc(30 * var(--m-u));
   min-height: 0;
-  border-radius: 6px;
+  border-radius: calc(6 * var(--m-u));
 }
-html[data-device="mobile"] .inv-warehouse-tab svg { width: 17px; height: 17px; }
+html[data-device="mobile"] .inv-warehouse-tab svg {
+  width: calc(17 * var(--m-u));
+  height: calc(17 * var(--m-u));
+}
 
 html[data-device="mobile"] .inv-expansion-dialog {
-  --expansion-card-height: clamp(44px, 14dvh, 58px);
-  --expansion-gap: clamp(8px, 2vw, 16px);
-  --expansion-side-gutter: max(calc((100vw - 640px) / 2), calc(var(--m-dialog-side) + 36px));
+  --expansion-card-height: clamp(calc(44 * var(--m-u)), 14dvh, calc(58 * var(--m-u)));
+  --expansion-gap: clamp(calc(8 * var(--m-u)), 2vw, calc(16 * var(--m-u)));
+  --expansion-side-gutter: max(calc((100vw - 640 * var(--m-u)) / 2), calc(var(--m-dialog-side) + 36 * var(--m-u)));
   width: calc(100% - 2 * var(--expansion-side-gutter));
-  max-height: min(360px, var(--m-dialog-height));
-  border-radius: 10px;
+  max-height: min(calc(360 * var(--m-u)), var(--m-dialog-height));
+  border-radius: calc(10 * var(--m-u));
 }
-html[data-device="mobile"] .inv-expansion-header { flex: none; padding: 6px 8px 6px 12px; }
-html[data-device="mobile"] .inv-expansion-header h2 { font-size: 13px; }
-html[data-device="mobile"] .inv-expansion-columns { padding: 10px 12px; }
-html[data-device="mobile"] .inv-expansion-columns::after { inset-block: 10px; }
-html[data-device="mobile"] .inv-expansion-panel h3 { margin-bottom: 6px; }
-html[data-device="mobile"] .inv-expansion-list { gap: 6px; }
+html[data-device="mobile"] .inv-expansion-header {
+  flex: none;
+  padding: calc(6 * var(--m-u)) calc(8 * var(--m-u)) calc(6 * var(--m-u)) calc(12 * var(--m-u));
+}
+html[data-device="mobile"] .inv-expansion-header h2 { font-size: calc(13 * var(--m-u)); }
+html[data-device="mobile"] .inv-expansion-columns {
+  padding: calc(10 * var(--m-u)) calc(12 * var(--m-u));
+}
+html[data-device="mobile"] .inv-expansion-columns::after { inset-block: calc(10 * var(--m-u)); }
+html[data-device="mobile"] .inv-expansion-panel h3 { margin-bottom: calc(6 * var(--m-u)); }
+html[data-device="mobile"] .inv-expansion-list { gap: calc(6 * var(--m-u)); }
 html[data-device="mobile"] .inv-expansion-card { touch-action: pan-y; }
 html[data-device="mobile"] .inv-expansion-art { touch-action: none; }
 html[data-device="mobile"] .inv-expansion-trash {
@@ -528,30 +560,69 @@ html[data-device="mobile"] .inv-expansion-trash {
   width: var(--expansion-side-gutter);
   height: var(--m-vh, 100dvh);
   padding-block: var(--m-dialog-top) var(--m-dialog-bottom);
-  padding-right: calc(var(--m-notch) + 4px);
+  padding-right: calc(var(--m-notch) + 4 * var(--m-u));
 }
 
 html[data-device="mobile"] .depot-detail {
   z-index: 130;
-  width: min(260px, calc(100% - 8px));
-  max-height: min(300px, calc(100% - 8px));
-  font-size: 11px;
+  width: min(calc(260 * var(--m-u)), calc(100% - 8 * var(--m-u)));
+  max-height: min(calc(300 * var(--m-u)), calc(100% - 8 * var(--m-u)));
+  font-size: calc(11 * var(--m-u));
 }
-html[data-device="mobile"] .depot-detail-head { position: sticky; top: 0; z-index: 1; gap: 5px; padding: 4px 7px; }
-html[data-device="mobile"] .depot-detail-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-html[data-device="mobile"] .depot-detail-close { width: 24px; height: 24px; font-size: 14px; }
-html[data-device="mobile"] .depot-detail-media { min-height: 82px; padding: 12px 8px 14px; }
-html[data-device="mobile"] .depot-detail-media > img { max-height: 56px; }
-html[data-device="mobile"] .depot-detail-media > .depot-detail-type { position: absolute; top: 4px; left: 6px; font-size: 10px; }
-html[data-device="mobile"] .depot-detail-meta { position: absolute; right: 5px; bottom: 4px; display: flex; gap: 4px; }
-html[data-device="mobile"] .depot-detail-meta > div { position: static; font-size: 10px; }
-html[data-device="mobile"] .depot-detail-value img { width: 11px; height: 11px; }
-html[data-device="mobile"] .depot-detail-description { padding: 5px 8px 6px; line-height: 1.4; }
-html[data-device="mobile"] .depot-detail-section { padding: 4px 8px; font-size: 11px; }
-html[data-device="mobile"] .depot-detail-facts { padding: 2px 8px 5px; }
-html[data-device="mobile"] .depot-detail-row { gap: 6px; padding: 3px 0; font-size: 11px; }
-html[data-device="mobile"] .item-action-menu { min-width: 150px; font-size: 13px; }
-html[data-device="mobile"] .item-action-menu button { min-height: 40px; }
+html[data-device="mobile"] .depot-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: calc(5 * var(--m-u));
+  padding: calc(4 * var(--m-u)) calc(7 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-title {
+  overflow: hidden;
+  font-size: calc(12 * var(--m-u));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-device="mobile"] .depot-detail-close {
+  width: calc(24 * var(--m-u));
+  height: calc(24 * var(--m-u));
+  font-size: calc(14 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-media {
+  min-height: calc(82 * var(--m-u));
+  padding: calc(12 * var(--m-u)) calc(8 * var(--m-u)) calc(14 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-media > img { max-height: calc(56 * var(--m-u)); }
+html[data-device="mobile"] .depot-detail-media > .depot-detail-type {
+  position: absolute;
+  top: calc(4 * var(--m-u));
+  left: calc(6 * var(--m-u));
+  font-size: calc(10 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-meta {
+  position: absolute;
+  right: calc(5 * var(--m-u));
+  bottom: calc(4 * var(--m-u));
+  display: flex;
+  gap: calc(4 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-meta > div { position: static; font-size: calc(10 * var(--m-u)); }
+html[data-device="mobile"] .depot-detail-value img {
+  width: calc(11 * var(--m-u));
+  height: calc(11 * var(--m-u));
+}
+html[data-device="mobile"] .depot-detail-description {
+  padding: calc(5 * var(--m-u)) calc(8 * var(--m-u)) calc(6 * var(--m-u));
+  line-height: 1.4;
+}
+html[data-device="mobile"] .depot-detail-section { padding: calc(4 * var(--m-u)) calc(8 * var(--m-u)); font-size: calc(11 * var(--m-u)); }
+html[data-device="mobile"] .depot-detail-facts { padding: calc(2 * var(--m-u)) calc(8 * var(--m-u)) calc(5 * var(--m-u)); }
+html[data-device="mobile"] .depot-detail-row {
+  gap: calc(6 * var(--m-u));
+  padding: calc(3 * var(--m-u)) 0;
+  font-size: calc(11 * var(--m-u));
+}
+html[data-device="mobile"] .item-action-menu { min-width: calc(150 * var(--m-u)); font-size: calc(13 * var(--m-u)); }
+html[data-device="mobile"] .item-action-menu button { min-height: calc(40 * var(--m-u)); }
 
 html[data-device="mobile"] .game-screen.panel-screen {
   margin: 0;
