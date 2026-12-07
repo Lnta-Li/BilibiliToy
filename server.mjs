@@ -1,3 +1,5 @@
+import {createRaidStreams} from './raid-stream.mjs';
+import {createRaids} from './raids.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,6 +28,9 @@ const inventory = createInventory(db,{startingCoins:catalog.profile.coins});
 db.exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
 const find = db.prepare('SELECT state FROM visitors WHERE id = ?');
 const save = db.prepare('INSERT INTO visitors VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
+const raids=createRaids(db,inventory,JSON.parse(readFileSync(resolvePublic('dam-map.json'),'utf8')));
+const raidStreams=createRaidStreams(raids);
+setInterval(()=>{try{raids.tick();raidStreams.flush()}catch(error){console.error('Raid tick:',error)}},250).unref();
 const accounts = createAccounts(db,inventory);
 const websiteAuth = createWebsiteAuth(db,accounts);
 const defaults = { map: catalog.maps[0].id, operator: 'red-wolf', pack: catalog.packs[0].id, squad: false, motion: true, secureAutoValue:defaultSecureAutoValue };
@@ -107,11 +112,21 @@ const levels = levelImages(readdirSync(resolvePublic('media'), {recursive:true})
 for (const images of Object.values(levels)) {
   for (const path of images) assets.set('/' + path, [path, imageTypes[path.split('.').at(-1).toLowerCase()]]);
 }
+for (const [route,file,type] of [
+ ['/admin/maps','dam-map.html','text/html; charset=utf-8'],
+ ['/dam-map.js','dam-map.js','text/javascript; charset=utf-8'],
+ ['/dam-navigation.js','dam-navigation.js','text/javascript; charset=utf-8'],
+ ['/dam-map.css','dam-map.css','text/css; charset=utf-8'],
+ ['/dam-map.json','dam-map.json','application/json; charset=utf-8']
+]) assets.set(route,[file,type]);
+for(const file of ['raid.js','raid.css','raid-motion.js','raid-transport.js','raid-scene.js']) assets.set('/'+file,[file,file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8']);
+assets.set('/vendor/phaser/phaser-3.90.0.min.js',['vendor/phaser/phaser-3.90.0.min.js','text/javascript; charset=utf-8']);
 const player = 'https://player.bilibili.com/player.html?bvid=BV1sKxQ6nEiL&page=1&autoplay=1&muted=1&danmaku=0&controls=0&loop=1&high_quality=1';
 const port = Number(process.env.PORT || 8094);
 const host = process.env.HOST || '127.0.0.1';
 const toyOrigins = new Set((process.env.TOY_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean));
 const toyRoutes = new Map([
+ ['/api/toy/raid/stream',['GET']], ['/api/toy/raid',['GET','POST']], ['/api/toy/raid/bag',['GET','PATCH']],
   ['/api/toy/session', ['POST']],
   ['/api/toy/lobby', ['GET', 'PATCH']],
   ['/api/toy/inventory', ['GET', 'PATCH']],
@@ -483,6 +498,29 @@ createServer(async (req, res) => {
       if (body.error) return json(res,body.status,{error:body.error});
       const {status,...result}=inventory.saveTransferRules(body.value);
       return json(res,status,result);
+    }
+    if(path==='/api/admin/raid-settings'){
+      if(req.method==='GET')return json(res,200,raids.settings());
+      if(req.method!=='PUT')return json(res,405,{error:'请求方法不受支持'});
+      if(!isLocalWrite(req))return json(res,403,{error:'请从后台操作'});
+      const body=await readJson(req,2000000);if(body.error)return json(res,body.status,{error:body.error});
+      try{return json(res,200,raids.saveSettings(body.value))}catch(e){return json(res,400,{error:e.message})}
+    }
+    if(path==='/api/raid/stream'){if(req.method!=='GET')return json(res,405,{error:'请求方法不受支持'});if(!req.toyVisitor&&!isSameOriginWrite(req))return json(res,403,{error:'请从游戏内操作'});const visitor=visitorFor(req,res,false);assertActive(visitor.id);return raidStreams.open(visitor.id,res)}
+    if(path==='/api/raid'||path==='/api/raid/bag'){
+      const visitor=visitorFor(req,res,false);assertActive(visitor.id);
+      if(req.method!=='GET'&&!req.toyVisitor&&!isSameOriginWrite(req))return json(res,403,{error:'请从游戏内操作'});
+      let action;
+      if(req.method!=='GET'){const body=await readJson(req,4096);if(body.error)return json(res,body.status,{error:body.error});action=body.value}
+      try{if(path.endsWith('/bag')){
+        if(!['GET','PATCH'].includes(req.method))return json(res,405,{error:'请求方法不受支持'});
+        return json(res,200,raids.bag(visitor.id,action));
+      }
+      if(req.method==='GET')return json(res,200,raids.view(visitor.id));
+      if(req.method!=='POST')return json(res,405,{error:'请求方法不受支持'});
+      const result=action?.kind==='start'?raids.start(visitor.id,accounts.identity(visitor.id).name,!!visitor.state.squad,visitor.state.map??defaults.map):raids.command(visitor.id,action??{});
+      raidStreams.flush();return json(res,200,result);
+      }catch(e){if(e.status===409&&path.endsWith('/bag'))return json(res,409,{...raids.bag(visitor.id),error:e.message});return json(res,400,{error:e.message})}
     }
     if (path==='/api/inventory') {
       if (req.method==='GET') return json(res,200,inventory.read(visitorFor(req,res,false).id));

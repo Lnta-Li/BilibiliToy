@@ -1,3 +1,4 @@
+import {startRaid,resumeRaid} from './raid.js';
 import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
 import { closeMarket, currentBalance, enterInventory, openInventory, openMarket, resizeMainWarehouse } from './inventory.js';
 import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, warehouseSortGroups, warehouseSortSettings } from './inventory-model.js';
@@ -716,7 +717,7 @@ function show(view) {
       textRow(map.name+' · '+map.mode);
       textRow(operator.name+' · '+(state.squad ? '补齐队友' : '单独行动'));
       renderDepartureInventory();
-      textRow('对局将在后续版本开放。');
+      const departButton=document.createElement('button');departButton.className='primary';departButton.textContent='开始行动';departButton.onclick=async()=>{panel.close();await startRaid()};content.append(departButton);
       break;
     default: textRow(titles[view]+'将在后续版本开放。');
   }
@@ -796,6 +797,7 @@ try {
     syncScreen();
     render();
     startActivity();
+    void resumeRaid();
   }
 } catch (error) {
   notify(error.message,{error:true});

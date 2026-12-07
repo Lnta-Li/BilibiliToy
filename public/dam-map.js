@@ -1,0 +1,41 @@
+import {gameImage,preloadImageGroup} from './game-assets.js';
+import {findPath,validateConfig,distance} from './dam-navigation.js';
+const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d');
+let data,config={version:1,meters:2000,obstacles:[]},draft=[],route=[],origin=null,zoom=1,offset={x:0,y:0},width=1,height=1,dirty=true;
+const pictures=new Map(),pointers=new Map();let gesture,down;
+function status(s){$('status').textContent=s}
+let serverRules;
+function save(){try{localStorage.setItem('dam-navigation-v1',JSON.stringify(config));status('配置已保存在当前浏览器')}catch{status('浏览器无法保存，请导出配置')}dirty=true;summary()}
+function summary(){$('summary').textContent=`${config.obstacles.length} 个障碍 · ${data?.points.length??0} 个官方点位 · ${config.meters} 米 / 全图`}
+function fit(){zoom=Math.min(width,height)/4096;offset={x:(width-4096*zoom)/2,y:(height-4096*zoom)/2};dirty=true}
+function pos(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+function world(p){return {x:(p.x-offset.x)/zoom,y:(p.y-offset.y)/zoom}}
+function scale(f,p){const q=world(p);zoom=Math.max(Math.min(width,height)/8192,Math.min(6,zoom*f));offset={x:p.x-q.x*zoom,y:p.y-q.y*zoom};dirty=true}
+new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();width=r.width;height=r.height;canvas.width=width*devicePixelRatio;canvas.height=height*devicePixelRatio;fit()}).observe(canvas);
+function line(points,color,closed=false){if(!points.length)return;ctx.beginPath();points.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](p.x,p.y));if(closed){ctx.closePath();ctx.fillStyle=color+'33';ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=2/zoom;ctx.stroke()}
+function render(){requestAnimationFrame(render);if(!dirty)return;dirty=false;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ctx.fillStyle='#081112';ctx.fillRect(0,0,width,height);ctx.translate(offset.x,offset.y);ctx.scale(zoom,zoom);
+ for(let x=0;x<16;x++)for(let y=0;y<16;y++){const im=pictures.get(`tiles/4_${x}_${y}.jpg`);if(im)ctx.drawImage(im,x*256,y*256,256,256)}
+ if(data&&$('filter').value!=='none')for(const p of data.points){if($('filter').value==='key'&&!['csd','bxx','cgcld','ffcld','sjcld','tjcld','dtcld','dtwz'].includes(p.icon))continue;const im=pictures.get('icons/'+p.icon+'.png');if(im)ctx.drawImage(im,p.x-14/zoom,p.y-14/zoom,28/zoom,28/zoom)}
+ for(const o of config.obstacles)line(o.points,'#ff7767',o.closed);line(draft,'#ffc76e');for(const p of draft){ctx.fillStyle='#ffc76e';ctx.beginPath();ctx.arc(p.x,p.y,4/zoom,0,Math.PI*2);ctx.fill()}line(route,'#75ebc0');if(origin){ctx.fillStyle='#75ebc0';ctx.beginPath();ctx.arc(origin.x,origin.y,5/zoom,0,Math.PI*2);ctx.fill()}
+ 
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ctx.fillStyle='#d6e3df';ctx.fillRect(width-130,height-48,100/config.meters*4096*zoom,2);ctx.font='12px system-ui';ctx.fillText('100 米',width-130,height-57);
+}
+canvas.addEventListener('wheel',e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001),pos(e))},{passive:false});
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);const p=pos(e);pointers.set(e.pointerId,p);down={p,moved:false,multi:pointers.size>1};if(pointers.size===2){const a=[...pointers.values()];gesture={dist:distance(...a),mid:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}}}});
+canvas.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId),p=pos(e);if(!old){if(data){const q=world(p);const near=data.points.find(a=>distance(a,q)*zoom<16);$('tip').textContent=near?`${near.name} · ${near['自定义区域']??near['大区域']??''}`:'官方原始地图 · 不启用分层'}return}pointers.set(e.pointerId,p);if(distance(p,down.p)>5)down.moved=true;if(pointers.size===2){down.multi=true;const a=[...pointers.values()],dist=distance(...a),mid={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};if(gesture){scale(dist/gesture.dist,gesture.mid);offset.x+=mid.x-gesture.mid.x;offset.y+=mid.y-gesture.mid.y}gesture={dist,mid}}else if(down.moved){offset.x+=p.x-old.x;offset.y+=p.y-old.y}dirty=true});
+function release(e,cancel=false){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);gesture=null;if(!cancel&&down&&!down.moved&&!down.multi){const p=world(pos(e));if(p.x>=0&&p.y>=0&&p.x<=4096&&p.y<=4096){const mode=$('mode').value;if(mode==='wall'||mode==='area')draft.push(p);else if(mode==='route'){if(!origin||route.length){origin=p;route=[];status('请选择终点')}else{route=findPath(origin,p,config.obstacles)??[];status(route.length?`路线 ${(route.slice(1).reduce((sum,q,i)=>sum+distance(q,route[i]),0)*config.meters/4096).toFixed(0)} 米`:'无可通行路径，请调整起终点或障碍')}}}}dirty=true}
+canvas.addEventListener('pointerup',e=>release(e));canvas.addEventListener('pointercancel',e=>release(e,true));
+$('filter').onchange=()=>dirty=true;$('mode').onchange=()=>{draft=[];origin=null;route=[];dirty=true};$('fit').onclick=fit;
+$('finish').onclick=()=>{const closed=$('mode').value==='area';if(!['area','wall'].includes($('mode').value)||draft.length<(closed?3:2))return status('请先绘制足够的顶点');config.obstacles.push({closed,points:draft});draft=[];route=[];save()};
+$('undo').onclick=()=>{if(draft.length)draft.pop();else config.obstacles.pop();route=[];save()};
+$('meters').onchange=()=>{const v=Number($('meters').value);if(!Number.isFinite(v)||v<100||v>20000){$('meters').value=config.meters;return status('地图边长须为100～20000米')}config.meters=v;save()};
+$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='零号大坝-导航配置.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('import').onchange=async()=>{try{const f=$('import').files[0];if(!f)return;if(f.size>2e6)throw Error('文件不能超过2MB');const next=validateConfig(JSON.parse(await f.text()));config=next;draft=[];route=[];origin=null;$('meters').value=config.meters;save()}catch(e){status(e.message)}finally{$('import').value=''}};
+try{const cached=localStorage.getItem('dam-navigation-v1');if(cached)config=validateConfig(JSON.parse(cached))}catch{status('未使用无效的本地配置')}$('meters').value=config.meters;
+async function load(){try{const r=await fetch('/dam-map.json');if(!r.ok)throw Error('地图数据加载失败');data=await r.json();await preloadImageGroup('level:inlet',(done,total)=>{$('progress').value=done/total;status(`载入官方地图 ${Math.round(done/total*100)}%`)});const paths=[...Array.from({length:256},(_,i)=>`tiles/4_${Math.floor(i/16)}_${i%16}.jpg`),...[...new Set(data.points.map(p=>p.icon).filter(i=>!data.unavailableIcons.includes(i)))].map(i=>'icons/'+i+'.png')];await Promise.all(paths.map(async path=>{const im=new Image();im.src=await gameImage('media/levels/inlet/'+path);await im.decode();pictures.set(path,im)}));$('progress').hidden=true;status('地图已载入');summary();dirty=true}catch(e){status(e.message+'，点击此处重试');$('status').onclick=load}}
+render();load();
+
+const ruleLabels={weightLimit:'条件撤离负重上限（千克）',walk:'行走速度（米/秒）',run:'奔跑速度（米/秒）',runChance:'奔跑概率',pauseChance:'停步观察概率',pauseSeconds:'观察持续秒数',hitChance:'开火命中概率',damage:'命中伤害',fireSeconds:'开火间隔秒数',probabilityExit:'概率撤离开放概率',vision:'感知半径（米）',searchDistance:'搜索距离（米）',exitDistance:'撤离触发距离（米）',exitSeconds:'普通撤离倒计时（秒）',elevatorSeconds:'电梯等待时间（秒）',roundSeconds:'对局时限（秒）'};
+async function readRules(){try{const r=await fetch('/api/admin/raid-settings');if(!r.ok)throw Error('无法读取服务器规则');serverRules=await r.json();config={version:1,meters:serverRules.meters,obstacles:serverRules.obstacles};$('meters').value=config.meters;for(const [key,label]of Object.entries(ruleLabels)){const node=document.createElement('label');node.textContent=label;const input=document.createElement('input');input.type='number';input.step='any';input.min='0';input.value=serverRules[key];input.dataset.rule=key;node.append(input);$('ai-rules').append(node)}summary();dirty=true}catch(e){status(e.message)}}
+$('publish').onclick=async()=>{if(!serverRules)return status('请先重新加载服务器规则');try{const next={...serverRules,...config};for(const input of document.querySelectorAll('[data-rule]'))next[input.dataset.rule]=Number(input.value);validateConfig(next);const r=await fetch('/api/admin/raid-settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)});const v=await r.json();if(!r.ok)throw Error(v.error);serverRules=v;save();status('已发布：从下一场对局生效')}catch(e){status(e.message)}};
+void readRules();

@@ -4,4 +4,5 @@ public/media/background.mp4
 test-inventory.sqlite*
 
 .workbuddy/
+.trae-html-share-packages/
 dist/

@@ -14,7 +14,7 @@ const clientFiles = [
   'index.html', 'lobby.css', 'operators.css', 'inventory.css', 'market.css', 'mobile.css', 'strategy.css',
   'site-interactions.js', 'lobby.js', 'operators.js', 'inventory.js', 'inventory-model.js',
   'market-ui.js', 'account.css', 'account.js', 'mail.css', 'mail.js', 'reward-dialog.js', 'toast.js', 'item-menu.js',
-  'game-assets.js', 'game-loading.js', 'game-loading.css', 'fonts'
+  'vendor', 'raid-motion.js', 'raid-transport.js', 'raid-scene.js', 'raid.js', 'raid.css', 'dam-navigation.js', 'dam-map.json', 'game-assets.js', 'game-loading.js', 'game-loading.css', 'fonts'
 ];
 
 const publicRoot = resolve(root, 'public');
@@ -111,7 +111,7 @@ html = html.replace('<script type="module" src="lobby.js"></script>',
   .replace(/src="\/(site-interactions\.js|icons\/[^"]+)"/g, 'src="./$1"');
 await writeFile(entry, html);
 
-for (const file of ['lobby.js', 'inventory.js', 'market-ui.js', 'operators.js', 'mail.js']) {
+for (const file of ['lobby.js', 'inventory.js', 'market-ui.js', 'operators.js', 'mail.js', 'raid.js']) {
   const path = resolve(output, file);
   let js = await readFile(path, 'utf8');
   js = "import { toyFetch } from './toy-runtime.js';\n" + js.replace(/\bfetch\(/g, 'toyFetch(');

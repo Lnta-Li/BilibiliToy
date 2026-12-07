@@ -285,6 +285,8 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
     CREATE TABLE IF NOT EXISTS player_inventories (visitor TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS inventory_settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS market_depth (item TEXT PRIMARY KEY, version TEXT NOT NULL, consumed INTEGER NOT NULL)`);
+  db.exec('CREATE TABLE IF NOT EXISTS raid_inventory_locks (visitor TEXT PRIMARY KEY, raid TEXT NOT NULL); CREATE TABLE IF NOT EXISTS raid_inventory_receipts (visitor TEXT, raid TEXT, PRIMARY KEY(visitor,raid))');
+  const raidLock=db.prepare('SELECT raid FROM raid_inventory_locks WHERE visitor=?');
   const paletteKey='quality-colors';
   const readSetting=db.prepare('SELECT data FROM inventory_settings WHERE key=?');
   const writeSetting=db.prepare('INSERT INTO inventory_settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data');
@@ -619,8 +621,21 @@ export function createInventory(db,{startingCoins=1_000_000,now=Date.now,random=
       });
       return {status:200,...style()};
     },
+    raidBegin(visitor,raid) {
+      return transaction(()=>{const lock=raidLock.get(visitor);if(lock)throw Error('已有进行中的行动');const state=entry(visitor);db.prepare('INSERT INTO raid_inventory_locks VALUES (?,?)').run(visitor,raid);return payload(state,visitor).carried;});
+    },
+    raidFinish(visitor,raid,items) {
+      return transaction(()=>{if(db.prepare('SELECT 1 FROM raid_inventory_receipts WHERE visitor=? AND raid=?').get(visitor,raid))return;
+        if(raidLock.get(visitor)?.raid!==raid)throw Error('对局库存锁不匹配');
+        const state=entry(visitor);state.items=state.items.filter(i=>!wornSlots.includes(i.at.slot)&&!carriedAreas.includes(i.at.area));state.items.push(...items);state.revision++;
+        store.run(visitor,JSON.stringify(state));db.prepare('INSERT INTO raid_inventory_receipts VALUES (?,?)').run(visitor,raid);db.prepare('DELETE FROM raid_inventory_locks WHERE visitor=?').run(visitor);
+      });
+    },
+    raidLocked(visitor){return !!raidLock.get(visitor);},
+    raidPayload(visitor,items,grid,label,revision) {const state=entry(visitor);const p=payload({...state,items,revision},visitor);return {...p,raid:true,containerGrid:grid,warehouses:{main:{label,grid}},expansionSlots:[]};},
     read(visitor) {return transaction(()=>payload(entry(visitor),visitor));},
     act(visitor,action,{secureAutoValue,warehouseSort}={}) {
+      if(raidLock.get(visitor))return {status:409,error:'行动期间不能修改大厅库存'};
       return transaction(()=>{
         const state=entry(visitor);
         if (!action || action.revision!==state.revision) return {status:409,error:'库存已变化，请重新操作。',...payload(state,visitor)};

@@ -8,6 +8,10 @@ const $=id=>document.getElementById(id);
 const cellLength=count=>'calc('+count+' * var(--inv-cell-size, 56px))';
 const SINGLE_CLICK_DELAY=500;
 let data;
+let raidMode=false;
+let inventoryEpoch=0;
+const inventoryEndpoint=()=>raidMode?'/api/raid/bag':'/api/inventory';
+export async function setRaidInventory(active){$('inventory-warehouse').setAttribute('aria-label',active?'局内搜索容器':'大厅仓库');inventoryEpoch++;pending=false;raidMode=active;data=undefined;loading=undefined;finishDrag();activeWarehouse=mainWarehouse;warehouseScroll.clear();return openInventory();}
 let defs=new Map();
 let dragging=null;
 let dropMarker=null;
@@ -28,7 +32,7 @@ let touchDrag=null;
 let lastTouchTap;
 let suppressClickUntil=0;
 const warehouseScroll=new Map();
-const getGrid=(items,definitions,area)=>inventoryGrid(data.state.warehouseUpgrades)(items,definitions,area);
+const getGrid=(items,definitions,area)=>(raidMode&&area==='main'?data.containerGrid:inventoryGrid(data.state.warehouseUpgrades)(items,definitions,area));
 if (typeof BroadcastChannel==='function') {
   const channel=new BroadcastChannel('inventory-colors');
   channel.addEventListener('message',event=>{
@@ -474,7 +478,7 @@ function itemMenuActions(item,expansionManagerOnly=false) {
     {id:'transfer',run:()=>act({kind:'transfer',id:item.id,area:activeWarehouse},'已转移。')},
     {id:'sell',run:()=>marketView.openWarehouseSale(definition,item)}
   ];
-  return actions.filter(({id})=>enabled.includes(id)&&(!expansionManagerOnly || id==='sell'))
+  return actions.filter(({id})=>(!raidMode||!['sell','install'].includes(id))&&enabled.includes(id)&&(!expansionManagerOnly || id==='sell'))
     .map(action=>({...action,disabled:pending}));
 }
 function attachItem(button,item) {
@@ -1075,6 +1079,7 @@ function renderWarehouse() {
     line.setAttribute('aria-hidden','true');
     return line;
   };
+  if(raidMode){tabs.replaceChildren();return;}
   tabs.replaceChildren(main,divider(),...expansionTabs,...(expansionTabs.length ? [divider()] : []),sort,expansionControl());
   tabs.scrollTop=tabsScroll;
   if (focused) [main,...expansionTabs].find(button=>button.dataset.warehouseTab===focused)?.focus({preventScroll:true});
@@ -1392,12 +1397,13 @@ function render({market=true}={}) {
   renderWarehouse();
   expansionManager?.update();
   if (Number.isSafeInteger(data.state.balance)) $('coins').textContent=formatCoins(data.state.balance);
-  if (market) marketView.render();
+  if (market && !raidMode) marketView.render();
 }
 
 async function act(action,success) {
   if (!data || pending) return;
   pending=true;
+  const epoch=inventoryEpoch;
   const previous=data;
   const moving=action.kind==='move';
   const sorting=action.kind==='sortWarehouse';
@@ -1412,8 +1418,9 @@ async function act(action,success) {
     render({market:false});
   }
   try{
-    const response=await fetch('/api/inventory',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,revision:previous.state.revision})});
+    const response=await fetch(inventoryEndpoint(),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,revision:previous.state.revision})});
     const result=await response.json();
+    if(epoch!==inventoryEpoch)return;
     if(response.status===409 && result.state) {
       data=result;
       render({market});
@@ -1429,6 +1436,7 @@ async function act(action,success) {
     if (success) message(typeof success==='function' ? success(result) : success);
     return result;
   } catch(error){
+    if(epoch!==inventoryEpoch)return;
     if (preview && data.state.revision===previous.state.revision) {
       data=previous;
       render({market:false});
@@ -1437,7 +1445,7 @@ async function act(action,success) {
     message(failure,{error:true});
     return {error:failure};
   }
-  finally{pending=false;}
+  finally{if(epoch===inventoryEpoch)pending=false;}
 }
 
 function moveTo(item,target) {
@@ -1479,18 +1487,20 @@ export async function enterInventory(autoSort) {
 }
 
 export function openInventory() {
+  const epoch=inventoryEpoch;
   if (loading) return loading;
   loading=(async()=>{
     try{
-      const response=await fetch('/api/inventory');
+      const response=await fetch(inventoryEndpoint());
       if(!response.ok)throw new Error();
       const latest=await response.json();
-      if (!data || latest.state.revision>=data.state.revision) data=latest;
+      if(epoch!==inventoryEpoch)return;
+      if (raidMode || !data || latest.state.revision>=data.state.revision) data=latest;
       render();
       message('');
       return true;
     }catch{message('仓库加载失败，切换界面后重试。');}
-    finally{loading=undefined;}
+    finally{if(epoch===inventoryEpoch)loading=undefined;}
   })();
   return loading;
 }

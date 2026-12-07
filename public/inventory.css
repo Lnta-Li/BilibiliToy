@@ -838,6 +838,14 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   background: color-mix(in srgb, var(--inv-invalid) 35%, transparent);
   box-shadow: inset 0 0 0 2px var(--inv-invalid);
 }
+/* 拖拽目标高亮在格子间平滑滑动，避免逐格跳变 */
+.inv-drop {
+  transition: left .14s cubic-bezier(.22,.8,.32,1), top .14s cubic-bezier(.22,.8,.32,1),
+    width .14s cubic-bezier(.22,.8,.32,1), height .14s cubic-bezier(.22,.8,.32,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .inv-drop { transition: none; }
+}
 
 .depot-detail {
   position: absolute;

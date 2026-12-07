@@ -18,7 +18,7 @@ let playerProfile;
 try {restoredGuest=sessionStorage.getItem(guestStorage);} catch {}
 
 export function toyFetch(path, options = {}) {
-  const route = /^\/?api\/(lobby|inventory|market|mail|activity|profile)(\?.*)?$/.exec(path);
+  const route = /^\/?api\/(lobby|inventory|market|mail|activity|profile|raid(?:\/(?:bag|stream))?)(\?.*)?$/.exec(path);
   if (!route || !session) return Promise.resolve(new Response(null, {status:403}));
   return request('/api/toy/' + route[1] + (route[2] || ''), options, session);
 }
@@ -28,7 +28,7 @@ function request(path, options, {key,guestMode}) {
   headers.set('Authorization', (guestMode ? 'Guest ' : 'Bearer ') + key);
   return fetch(new URL(path, apiOrigin), {
     ...options, headers, credentials: 'omit', redirect: 'error',
-    signal: AbortSignal.timeout(15000)
+    signal: options.signal ?? (path.endsWith('/stream') ? undefined : AbortSignal.timeout(15000))
   });
 }
 
