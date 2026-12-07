@@ -76,6 +76,8 @@ const assets = new Map([
   ['/media/outpost.jpg', ['media/outpost.jpg', 'image/jpeg']],
   ['/media/lobby-background.jpg', ['media/lobby-background.jpg', 'image/jpeg']],
   ['/media/default-avatar.svg', ['media/default-avatar.svg', 'image/svg+xml']],
+  ['/media/guest-avatar-1.png', ['media/guest-avatar-1.png', 'image/png']],
+  ['/media/guest-avatar-2.png', ['media/guest-avatar-2.png', 'image/png']],
   ['/media/background.mp4', ['media/background.mp4', 'video/mp4']],
   ['/fonts/tactical.woff2', ['fonts/tactical.woff2', 'font/woff2']],
   ['/icons/quality/q1.png', ['icons/quality/q1.png', 'image/png']],

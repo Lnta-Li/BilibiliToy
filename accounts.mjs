@@ -170,6 +170,12 @@ export function createAccounts(db, inventory, now=Date.now) {
     return row.kind==='guest' ? '游客'+row.guest_code : row.name || 'B 站玩家';
   }
 
+  // 游客没有上传头像，按账户 ID 稳定地分到两张默认头像之一；刷新或切换界面都不会变。
+  const guestAvatars = ['media/guest-avatar-1.png','media/guest-avatar-2.png'];
+  function guestAvatar(row) {
+    return guestAvatars[parseInt(row.public_id.slice(0,2),16)%guestAvatars.length];
+  }
+
   function currentBan(row) {
     if (!row || row.banned_at===null || row.banned_at===undefined) return null;
     if (row.banned_until===null||row.banned_until===undefined) {
@@ -362,7 +368,7 @@ export function createAccounts(db, inventory, now=Date.now) {
     },
     identity(visitor) {
       const row=byVisitor.get(visitor);
-      return {kind:row.kind,channel:row.channel,name:nameOf(row),avatar:row.avatar};
+      return {kind:row.kind,channel:row.channel,name:nameOf(row),avatar:row.avatar||(row.kind==='guest' ? guestAvatar(row) : null)};
     },
     markArrival(visitor) {markArrival.run(now(),visitor);},
     saveToyProfile(visitor,input) {

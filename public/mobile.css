@@ -88,14 +88,14 @@ html[data-device="mobile"] .strategy-back {
   position: fixed;
   left: 0;
   top: var(--m-vt, 0px);
-  z-index: 6;
+  z-index: -1;
   display: grid;
   grid-template-columns: calc(34 * var(--m-u));
   grid-template-rows: calc(65 * var(--m-u));
   align-content: start;
   align-items: center;
   justify-items: center;
-  width: calc(93 * var(--m-u));
+  width: calc(62 * var(--m-u));
   height: var(--m-vh, 100dvh);
   min-height: 0;
   /* 图标留在原按钮位置：顶部 16px、左侧安全区偏移，不垂直居中 */
@@ -460,7 +460,9 @@ html[data-device="mobile"] .inv-tile > img,
 html[data-device="mobile"] .inv-equip > img {
   width: calc(100% - 8 * var(--m-u));
   height: calc(100% - 12 * var(--m-u));
-  filter: drop-shadow(0 calc(2 * var(--m-u)) calc(3 * var(--m-u)) #0009);
+  /* 移动端 WebView 对带 filter 的图片存在绘制缺陷：元素先插入、src 后异步赋值时，
+     离屏创建的图标滚入视野后仍可能空白，点击后才重绘；去掉投影规避该问题。 */
+  filter: none;
 }
 html[data-device="mobile"] .inv-tile-name span,
 html[data-device="mobile"] .slot-name span { font-size: calc(8 * var(--m-u)); line-height: calc(12 * var(--m-u)); }
@@ -638,7 +640,7 @@ html[data-device="mobile"] .settings-layout {
   border-left: 0;
   border-radius: 0;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
 }
 html[data-device="mobile"] .settings-layout--single {
   grid-template-columns: minmax(0, 1fr);
@@ -671,6 +673,8 @@ html[data-device="mobile"] .shell[data-view="settings"] .settings-main {
 html[data-device="mobile"] .shell[data-view="settings"] .settings-pane {
   grid-auto-rows: max-content;
   overflow-y: auto;
+  /* 右侧留出滚动条槽位，避免滚动条压在条目的边框上 */
+  padding-right: 8px;
   scrollbar-width: thin;
   scrollbar-color: #3d5a4c transparent;
   overscroll-behavior-y: contain;
@@ -680,7 +684,7 @@ html[data-device="mobile"] #player-settings-form .settings-sort-order {
   max-height: none;
   overflow: visible;
 }
-html[data-device="mobile"] .settings-sort-item { padding-right: 16.6667%; }
+html[data-device="mobile"] .settings-sort-item { min-height: 30px; padding-right: 16.6667%; }
 html[data-device="mobile"] .settings-sort-item:not(.settings-sort-ghost) { position: relative; }
 html[data-device="mobile"] .settings-sort-handle {
   position: absolute;
@@ -700,8 +704,12 @@ html[data-device="mobile"] .shell[data-view="settings"] .settings-foot {
   white-space: nowrap;
 }
 html[data-device="mobile"] .settings-card-body { padding: 10px 12px; }
+html[data-device="mobile"] #player-settings-form > .settings-card-body,
+html[data-device="mobile"] .settings-debug-card { gap: 6px; }
+html[data-device="mobile"] #player-settings-form .settings-row,
+html[data-device="mobile"] .settings-debug-card .settings-row { padding: 7px 9px; border-radius: 6px; }
 html[data-device="mobile"] .settings-row { gap: 8px; }
-html[data-device="mobile"] .settings-row-title { font-size: 10px; }
+html[data-device="mobile"] .settings-row-title { font-size: 10.5px; }
 html[data-device="mobile"] .settings-row-copy p { margin-top: 2px; font-size: 8px; }
 html[data-device="mobile"] .settings-field input,
 html[data-device="mobile"] .settings-sort-select { height: 30px; font-size: 10px; }

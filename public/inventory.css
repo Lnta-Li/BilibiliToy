@@ -183,7 +183,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   display: grid;
   flex: 0 0 var(--settings-control-width);
   min-width: 0;
-  grid-auto-rows: minmax(32px, max-content);
+  grid-auto-rows: max-content;
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -197,7 +197,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   align-items: center;
   gap: 10px;
   padding-inline: 10px;
-  min-height: 32px;
+  min-height: 38px;
   box-sizing: border-box;
   border: 1px solid #42695e;
   border-radius: 4px;
@@ -208,7 +208,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   user-select: none;
 }
 .settings-sort-item.is-lifted { opacity: .18; }
-.settings-sort-handle { margin-inline-start: auto; border: 0; background: transparent; color: inherit; font: inherit; cursor: inherit; touch-action: none; }
+.settings-sort-handle { min-height: 0; margin-inline-start: auto; border: 0; background: transparent; color: inherit; font: inherit; cursor: inherit; touch-action: none; }
 .settings-sort-ghost {
   position: fixed;
   z-index: 200;
@@ -233,7 +233,7 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   pointer-events: none;
 }
 .inv-drag-icon img.inv-rotated { transform: rotate(90deg); }
-.settings-row { --settings-control-width: min(42%, 220px); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-row { --settings-control-width: min(42%, 220px); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .settings-row-copy { min-width: 0; }
 .settings-row-title { display: block; color: var(--s-ink); font-size: 14px; font-weight: 600; }
 .settings-row-copy p { margin: 4px 0 0; max-width: 52ch; color: var(--s-ink-3); font-size: 12px; line-height: 1.6; }
@@ -268,6 +268,19 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
 }
 .settings-danger:enabled:hover { border-color: #ff8f8f8c; background: #ff6b6b26; color: #ffd0d0; }
 .settings-danger:disabled { opacity: .55; cursor: default; }
+/* 玩家设置：每条设置独立成框，避免所有条目挤在同一张卡片里难以分辨 */
+#player-settings-form,
+.settings-debug-card { border: 0; background: transparent; overflow: visible; }
+#player-settings-form > .settings-card-body,
+.settings-debug-card { display: grid; gap: 10px; padding: 0; }
+#player-settings-form .settings-row,
+.settings-debug-card .settings-row {
+  margin-top: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 8px;
+  background: var(--s-surface);
+}
 
 /* 个人中心：账户概览 */
 .profile-account { display: flex; align-items: center; gap: 14px; }

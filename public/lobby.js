@@ -104,6 +104,21 @@ function node(tag, className, text) {
   return item;
 }
 
+// 本地头像走资源映射（Toy 包内是哈希文件名），外部头像直接用源地址。
+function showAvatar(image, url) {
+  if (!url) {
+    setGameImage(image, 'media/default-avatar.svg');
+    return;
+  }
+  if (/^(?:\/)?media\//.test(url)) {
+    setGameImage(image, url);
+    return;
+  }
+  image.referrerPolicy = 'no-referrer';
+  image.src = url;
+  image.addEventListener('error', () => setGameImage(image, 'media/default-avatar.svg'), {once:true});
+}
+
 function textRow(text, target = content) {
   const p = document.createElement('p');
   p.textContent = text;
@@ -145,11 +160,9 @@ function renderAccount() {
   username.textContent=toyProfile?.nickname || model.catalog.profile.name;
   const avatar=profile.querySelector('img');
   const avatarUrl=toyProfile?.avatar || model.account?.avatar;
-  if (avatarUrl && avatar.dataset.requested!==avatarUrl) {
-    avatar.referrerPolicy='no-referrer';
-    avatar.dataset.requested=avatarUrl;
-    avatar.addEventListener('error',()=>setGameImage(avatar, 'media/default-avatar.svg'),{once:true});
-    avatar.src=avatarUrl;
+  if (avatar.dataset.requested!==avatarUrl) {
+    avatar.dataset.requested=avatarUrl ?? '';
+    showAvatar(avatar, avatarUrl);
   }
   profile.setAttribute('aria-label',model.account?.kind==='registered' ? '打开个人中心' : '查看游客账号');
 }
@@ -332,13 +345,7 @@ function renderProfile(target) {
   avatar.height = 56;
   avatar.alt = '';
   const avatarUrl = toyProfile?.avatar || account.avatar;
-  if (avatarUrl) {
-    avatar.referrerPolicy = 'no-referrer';
-    avatar.src = avatarUrl;
-    avatar.addEventListener('error',()=>setGameImage(avatar,'media/default-avatar.svg'),{once:true});
-  } else {
-    setGameImage(avatar,'media/default-avatar.svg');
-  }
+  showAvatar(avatar, avatarUrl);
   head.append(avatar,node('strong',null,toyProfile?.nickname || model.catalog.profile.name));
 
   const facts = node('dl','settings-facts');
@@ -397,8 +404,9 @@ function warehouseSortFields(body) {
     body.append(row);
     return {select,row};
   }
-  const mode=selectField('仓库自动整理方式','选择整理时按物品价值排列，或按物品类型分组。','warehouse-sort-mode',
-    [['value','按价值排序'],['type','按类型排序']],saved.mode).select;
+  const modeField=selectField('仓库自动整理方式','选择整理时按物品价值排列，或按物品类型分组。','warehouse-sort-mode',
+    [['value','按价值排序'],['type','按类型排序']],saved.mode);
+  const mode=modeField.select;
   const direction=selectField('价值顺序','选择按价值整理时，优先排列高价值或低价值物品。','warehouse-sort-direction',
     [['desc','从高到低'],['asc','从低到高']],saved.direction);
   const list=node('ol','settings-sort-order');
@@ -479,6 +487,13 @@ function warehouseSortFields(body) {
           ghost.style.width=initial.width+'px';
           ghost.style.height=initial.height+'px';
           ghost.style.left=initial.left+'px';
+          const rowStyle=getComputedStyle(row);
+          ghost.style.fontFamily=rowStyle.fontFamily;
+          ghost.style.fontSize=rowStyle.fontSize;
+          ghost.style.fontWeight=rowStyle.fontWeight;
+          ghost.style.fontStyle=rowStyle.fontStyle;
+          ghost.style.lineHeight=rowStyle.lineHeight;
+          ghost.style.letterSpacing=rowStyle.letterSpacing;
           document.body.append(ghost);
           row.classList.add('is-lifted');
           frame=requestAnimationFrame(scrollList);
@@ -520,7 +535,7 @@ function warehouseSortFields(body) {
   box.setAttribute('aria-hidden','true');
   toggle.append(auto,box);
   autoRow.append(settingsRowCopy('每次进入仓库执行自动整理','开启后，每次打开仓库都会按上面的方式整理物品。',auto),toggle);
-  body.append(autoRow);
+  body.insertBefore(autoRow,modeField.row);
   return ()=>({mode:mode.value,direction:direction.select.value,order:order(),auto:auto.checked});
 }
 
