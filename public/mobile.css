@@ -65,7 +65,8 @@ html[data-device="mobile"] .shell > main {
   min-height: 0;
 }
 
-/* 非大厅页：返回标贴在屏幕左上角（灵动岛上方），标题居顶部正中 */
+/* 非大厅页：返回热区占满屏幕左侧整条，绿色渐变左浓右淡；
+   返回图标仍贴原来的左上角位置（灵动岛上方），不随热区垂直居中 */
 html[data-device="mobile"] .screen-head {
   grid-area: head;
   position: relative;
@@ -78,31 +79,26 @@ html[data-device="mobile"] .screen-head {
 html[data-device="mobile"] .shell[data-view="lobby"] .screen-head { display: none; }
 html[data-device="mobile"] .screen-back,
 html[data-device="mobile"] .strategy-back {
-  /* 脱离文档流，贴视口左上角；位于灵动岛上方的小屏安全区内 */
+  /* 整条屏幕左侧即返回热区；渐变由左缘向右渐隐，类似扩容箱删除区 */
   position: fixed;
-  left: calc(env(safe-area-inset-left, 0px) * .28 + 6px);
-  top: calc(var(--m-vt, 0px) + 16px);
+  left: 0;
+  top: var(--m-vt, 0px);
   z-index: 6;
   display: grid;
-  place-items: center;
-  width: 34px;
-  height: 65px;
+  grid-template-columns: 34px;
+  grid-template-rows: 65px;
+  align-content: start;
+  align-items: center;
+  justify-items: center;
+  width: clamp(52px, 11vw, 96px);
+  height: var(--m-vh, 100dvh);
   min-height: 0;
-  padding: 0;
-  border: 1px solid #0ff79838;
-  border-radius: 11px;
-  background: #0b1714b8;
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  backdrop-filter: blur(10px) saturate(1.2);
+  /* 图标留在原按钮位置：顶部 16px、左侧安全区偏移，不垂直居中 */
+  padding: 16px 0 0 calc(env(safe-area-inset-left, 0px) * .28 + 6px);
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, #0ff79861, transparent);
   color: var(--accent);
-  transition: background-color .16s ease, border-color .16s ease, transform .12s ease;
-}
-/* 可点击区域比显示区域大一圈（上下左右各外扩 10px），方便拇指点按 */
-html[data-device="mobile"] .screen-back::before,
-html[data-device="mobile"] .strategy-back::before {
-  content: "";
-  position: absolute;
-  inset: -10px;
 }
 html[data-device="mobile"] .screen-back svg,
 html[data-device="mobile"] .strategy-back svg {
@@ -118,12 +114,13 @@ html[data-device="mobile"] .screen-back:hover,
 html[data-device="mobile"] .screen-back:focus-visible,
 html[data-device="mobile"] .strategy-back:hover,
 html[data-device="mobile"] .strategy-back:focus-visible {
-  border-color: #0ff79880;
-  background: #0ff7981f;
+  background: linear-gradient(90deg, #0ff7987a, transparent);
   outline: none;
 }
 html[data-device="mobile"] .screen-back:active,
-html[data-device="mobile"] .strategy-back:active { transform: scale(.92); }
+html[data-device="mobile"] .strategy-back:active {
+  background: linear-gradient(90deg, #0ff79899, transparent);
+}
 html[data-device="mobile"] .screen-head h2 {
   margin: 0;
   color: var(--ink);
