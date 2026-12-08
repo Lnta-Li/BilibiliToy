@@ -100,7 +100,12 @@ if (mode == "inst")
             var tile = Path.GetFileNameWithoutExtension(reference);
             foreach (var e in pkg.GetExports())
             {
-                if (e.ExportType != "StaticMeshComponent") continue;
+                // `StaticMeshComponent` covers the authored layout, but the map
+                // also ships custom subclasses (`MultiSubboundsStaticMeshComponent`
+                // carries the generated river surface). Anything ending in
+                // StaticMeshComponent exposes the same StaticMesh /
+                // RelativeLocation / RelativeScale3D triple, so take them all.
+                if (!e.ExportType.EndsWith("StaticMeshComponent")) continue;
                 var mesh = e.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FPackageIndex?>("StaticMesh");
                 var meshPath = mesh?.ResolvedObject?.GetPathName();
                 if (string.IsNullOrEmpty(meshPath)) continue;

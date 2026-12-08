@@ -34,7 +34,7 @@
 
   const hemi = new B.HemisphericLight('hemi', new B.Vector3(0, 1, 0), scene);
   hemi.intensity = 0.42;
-  hemi.diffuse = new B.Color3(0.76, 0.79, 0.80);
+  hemi.diffuse = new B.Color3(0.82, 0.81, 0.77);
   hemi.groundColor = new B.Color3(0.34, 0.33, 0.30);
 
   const fill = new B.DirectionalLight('fill', new B.Vector3(0.6, -0.35, -0.7), scene);
@@ -145,7 +145,8 @@
   ground.receiveShadows = true;
   // A backdrop plane, not a floor: the map sits as low as -80 m, so anything
   // near ground level would rise above the terrain and hide it.
-  ground.position.y = -120;
+  // well below the deepest water (-206 m), or it caps the reservoir
+  ground.position.y = -420;
 
   // ---------------------------------------------------------------- loader
   const MAT = new B.StandardMaterial('lodMat', scene);
@@ -153,7 +154,7 @@
   MAT.specularColor = new B.Color3(0.04, 0.04, 0.04);
   MAT.specularPower = 8;
   // keeps back-turned surfaces from going to pure black — reads as bounced light
-  MAT.ambientColor = new B.Color3(0.55, 0.54, 0.51);
+  MAT.ambientColor = new B.Color3(0.56, 0.55, 0.51);
   // Open shells with mixed winding: culling punches holes, so keep it off.
   // twoSidedLighting is deliberately NOT used — it re-flips every normal and
   // turns the roofs black, because the stored normals are already correct.
@@ -284,12 +285,13 @@
       // collapsed into one contiguous 1.5 km block, so framing the whole
       // bounding box is now correct — the old "densest 100 m cell" hunt was
       // working around three clusters that only existed because of that bug.
-      // The terrain mesh sits at the world origin and carries absolute vertex
-      // positions, so including it would stretch the frame back to (0, 0).
-      const terrainIdx = data.meshes.findIndex(m => m.name === 'terrain');
+      // The terrain, water and bank layers sit at the world origin and carry
+      // absolute vertex positions, so including their (0,0) instance would
+      // stretch the frame back to the origin. Framing is about the placed
+      // objects, and those are everywhere except exactly at the origin.
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const p of data.instances) {
-        if (p[0] === terrainIdx) continue;
+        if (p[1] === 0 && p[2] === 0) continue;
         x0 = Math.min(x0, p[1]); x1 = Math.max(x1, p[1]);
         z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]);
       }
@@ -298,7 +300,7 @@
       state.home.target.copyFrom(state.target);
       state.radius = state.home.radius = B.Scalar.Clamp(span * 1.9, 60, 2900);
       ground.scaling.set(span / 700, 1, span / 700);
-      ground.position.set(state.target.x, -120, state.target.z);
+      ground.position.set(state.target.x, -420, state.target.z);
       el.stat.innerHTML = '<b>' + meshes + '</b> 网格 · <b>' + drawn.toLocaleString() +
         '</b> 实例面 · 唯一几何 <b>' + (tris / 1000).toFixed(1) + 'K</b>';
       el.loading.classList.add('done');

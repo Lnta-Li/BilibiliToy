@@ -37,6 +37,10 @@ OUT = os.path.join(ROOT, 'public/zerodam/data/map')
 # decal mesh -- an asphalt or soil ribbon a few centimetres thick -- and that
 # is the only thing telling the viewer where the roads run. Keep those and the
 # 3D ramp pieces, drop the wetness overlays and the rest of the paint.
+# `Rock_Large_Cliff_*` are 42-57 m cliff-face panels meant to be tiled along a
+# wall. Dropped free-standing they read as scattered grey leaves, and the board
+# already grows its own gorge walls from the water cut (see water.py).
+CLIFF_PROP = re.compile(r'Rock_Large_Cliff', re.I)
 ROAD_DECAL = re.compile(r'GenerateRoad_(?!.*Wetness).*PCGMesh_Decal_Mesh', re.I)
 ROAD_PIECE = re.compile(r'RoadRampMesh', re.I)
 DECAL_LIFT = 0.06        # metres, so the ribbon clears the inferred ground
@@ -222,6 +226,9 @@ def stages_pack(data, keep, info):
         # Collision hulls are invisible in game and are usually enormous slabs.
         if 'collision' in low or 'occluder' in low:
             skipped['collision'] += 1
+            continue
+        if CLIFF_PROP.search(name):
+            skipped['cliffProp'] += 1
             continue
         # A handful of level actors are stretched proxies (a 2 m cabinet scaled
         # 190x to fake a wall). They read as giant slabs, so drop them.
