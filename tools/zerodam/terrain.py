@@ -14,17 +14,23 @@ be survey accurate.
 import json
 import math
 import os
+import sys
+import warnings
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+import abstract                                        # noqa: E402  (shared writer)
+
 OUT = os.path.join(ROOT, 'public/zerodam/data/map')
 
 CELL = 10.0             # metres per terrain cell
-BRIDGE = 2              # cells of dilation, so a 20 m gap still gets ground
-SMOOTH = 1
-PCT = 15                # per-cell percentile of origin heights, i.e. the ground
+PCT = 20                # per-cell percentile of origin heights, i.e. the ground
+BRIDGE = 10             # cells of dilation, so the road corridors merge into land
+SMOOTH = 2
 
 C_GRASS = np.array([126, 141, 110], dtype=np.float32)
 C_ROCK = np.array([152, 152, 146], dtype=np.float32)
@@ -40,6 +46,52 @@ def samples(scene):
     holes straight through the heightfield.
     """
     return np.array([[i[1], i[2], i[3]] for i in scene['instances']], dtype=np.float64)
+
+
+def median3(grid):
+    """3x3 median, ignoring the cells that have no sample of their own.
+
+    A 10 m cell in the sparse half of the map holds one or two instance
+    origins, so the raw percentile is really "whichever object landed here" --
+    a roof, a barrel, a light pole. Pooling nine cells lifts the sample count
+    and the median throws the outliers away, which is what turns the ground
+    from confetti into a surface.
+    """
+    pad = np.pad(grid, 1, constant_values=np.nan)
+    nx, nz = grid.shape
+    stack = np.stack([pad[1 + dy:1 + dy + nx, 1 + dx:1 + dx + nz]
+                      for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)      # all-NaN windows
+        out = np.nanmedian(stack, axis=0)
+    return out
+
+
+def fill_holes(mask):
+    """Mark every background cell that cannot reach the border.
+
+    Coverage only exists where the level placed something, so the middle of a
+    courtyard or of an empty yard is a hole. Left alone those read as real
+    gaps in the ground; they are enclosed, so flood-filling from the border
+    separates genuine outside from interior void.
+    """
+    free = ~mask
+    seen = np.zeros_like(free)
+    seen[0, :] = free[0, :]
+    seen[-1, :] = free[-1, :]
+    seen[:, 0] = free[:, 0]
+    seen[:, -1] = free[:, -1]
+    for _ in range(max(mask.shape)):
+        n = seen.copy()
+        n[1:, :] |= seen[:-1, :]
+        n[:-1, :] |= seen[1:, :]
+        n[:, 1:] |= seen[:, :-1]
+        n[:, :-1] |= seen[:, 1:]
+        n &= free
+        if n.sum() == seen.sum():
+            break
+        seen = n
+    return mask | (free & ~seen)
 
 
 def heights(a, cell=CELL):
@@ -58,10 +110,10 @@ def heights(a, cell=CELL):
     grid = np.full(nx * nz, np.nan)
     for u, s, e in zip(uniq, start, ends):
         grid[u] = np.percentile(h[s:e], PCT)
-    grid = grid.reshape(nx, nz)
+    grid = median3(grid.reshape(nx, nz))
 
-    # dilate the coverage mask so terrain bridges small gaps instead of stopping
-    # dead at the first missing cell
+    # dilate the coverage mask so the corridors of placed objects (roads,
+    # fences, rocks) fuse into one landmass instead of a row of islands
     mask = np.isfinite(grid)
     for _ in range(BRIDGE):
         m = mask.copy()
@@ -89,7 +141,7 @@ def heights(a, cell=CELL):
         pad = np.pad(grid, 1, mode='edge')
         grid = (pad[1:-1, 1:-1] * 4 + pad[1:-1, :-2] + pad[1:-1, 2:] +
                 pad[:-2, 1:-1] + pad[2:, 1:-1]) / 8.0
-    return grid, mask, x0, z0
+    return grid, fill_holes(mask), x0, z0
 
 
 def emit(grid, mask, x0, z0, cell=CELL):
@@ -129,16 +181,9 @@ def emit(grid, mask, x0, z0, cell=CELL):
 
 
 def write(V, N, C, I):
-    path = os.path.join(OUT, 'm', 'terrain.bin')
-    rgba = np.concatenate([np.clip(C, 0, 255).astype(np.uint8),
-                           np.full((len(C), 1), 255, dtype=np.uint8)], axis=1)
-    with open(path, 'wb') as fh:
-        fh.write(np.array([len(V), len(I)], dtype=np.uint32).tobytes())
-        fh.write(V.astype(np.float32).tobytes())
-        fh.write(N.astype(np.float32).tobytes())
-        fh.write(rgba.tobytes())
-        fh.write(I.astype(np.uint32).tobytes())
-    return {'file': 'terrain.bin', 'name': 'terrain', 'tris': int(len(I)), 'src': 0,
+    """Store the grid through the shared quantised writer (format v2)."""
+    info = abstract.write('terrain', V, N, C, I, os.path.join(OUT, 'm'))
+    return {'file': 'terrain.bin', 'name': 'terrain', 'tris': info['tris'], 'src': 0,
             'lo': [round(float(x), 2) for x in V.min(0)],
             'hi': [round(float(x), 2) for x in V.max(0)]}
 

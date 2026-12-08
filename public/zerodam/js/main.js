@@ -33,9 +33,9 @@
   sun.specular = new B.Color3(0.05, 0.05, 0.05);
 
   const hemi = new B.HemisphericLight('hemi', new B.Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.30;
-  hemi.diffuse = new B.Color3(0.72, 0.78, 0.84);
-  hemi.groundColor = new B.Color3(0.30, 0.29, 0.26);
+  hemi.intensity = 0.42;
+  hemi.diffuse = new B.Color3(0.76, 0.79, 0.80);
+  hemi.groundColor = new B.Color3(0.34, 0.33, 0.30);
 
   const fill = new B.DirectionalLight('fill', new B.Vector3(0.6, -0.35, -0.7), scene);
   fill.intensity = 0.13;
@@ -75,6 +75,20 @@
   // fixed bird's-eye: drag pans on the ground plane, wheel zooms
   const state = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone() };
   state.home = { alpha: state.alpha, beta: state.beta, radius: state.radius, target: state.target.clone() };
+
+  // ?tx=&tz=&radius=&alpha= pins the board so screenshots are reproducible;
+  // without it the camera opens on whatever the scene's own framing picks.
+  const QP = new URLSearchParams(location.search);
+  function applyUrlCamera() {
+    if (QP.has('tx')) {
+      state.target.set(+QP.get('tx'), +(QP.get('ty') || 0), +QP.get('tz') || 0);
+      state.home.target.copyFrom(state.target);
+    }
+    if (QP.has('radius')) state.radius = state.home.radius = +QP.get('radius');
+    if (QP.has('alpha')) state.alpha = state.home.alpha = +QP.get('alpha');
+    if (QP.has('beta')) camera.beta = +QP.get('beta');
+  }
+  window.__board = { camera: camera, state: state, scene: scene, engine: engine };
 
   let drag = null;
   el.canvas.addEventListener('pointerdown', (e) => {
@@ -129,7 +143,9 @@
   const ground = B.MeshBuilder.CreateGround('ground', { width: 1400, height: 1400, subdivisions: 2 }, scene);
   ground.material = groundMat;
   ground.receiveShadows = true;
-  ground.position.y = -0.4;
+  // A backdrop plane, not a floor: the map sits as low as -80 m, so anything
+  // near ground level would rise above the terrain and hide it.
+  ground.position.y = -120;
 
   // ---------------------------------------------------------------- loader
   const MAT = new B.StandardMaterial('lodMat', scene);
@@ -137,27 +153,55 @@
   MAT.specularColor = new B.Color3(0.04, 0.04, 0.04);
   MAT.specularPower = 8;
   // keeps back-turned surfaces from going to pure black — reads as bounced light
-  MAT.ambientColor = new B.Color3(0.34, 0.35, 0.37);
+  MAT.ambientColor = new B.Color3(0.55, 0.54, 0.51);
   // Open shells with mixed winding: culling punches holes, so keep it off.
   // twoSidedLighting is deliberately NOT used — it re-flips every normal and
   // turns the roofs black, because the stored normals are already correct.
   MAT.backFaceCulling = false;
 
   function buildMesh(name, buf, place, yaw) {
-    const head = new Uint32Array(buf, 0, 2);
+    // Two layouts on disk. 'ZL2\0' is the quantised one: positions as u16
+    // normalised to the mesh's own bbox, normals as i8, colours as u8, and
+    // u16 indices. The float32 layout is kept readable for older scenes.
+    const quant = new Uint8Array(buf, 0, 4);
+    const isV2 = quant[0] === 90 && quant[1] === 76 && quant[2] === 50 && quant[3] === 0;
+    const head = new Uint32Array(buf, isV2 ? 4 : 0, 2);
     const nV = head[0], nT = head[1];
-    const offPos = 8;
-    const offNrm = offPos + nV * 12;
-    const offCol = offNrm + nV * 12;
-    const offIdx = offCol + nV * 4;
 
-    const pos = new Float32Array(buf, offPos, nV * 3);
-    const nrm = new Float32Array(buf, offNrm, nV * 3);
-    const col4 = new Uint8Array(buf, offCol, nV * 4);
-    const idx = new Uint32Array(buf, offIdx, nT * 3);
-
+    const pos = new Float32Array(nV * 3);
+    const nrm = new Float32Array(nV * 3);
     const colors = new Float32Array(nV * 4);
-    for (let i = 0; i < nV * 4; i++) colors[i] = col4[i] / 255;
+    let idx;
+
+    if (isV2) {
+      const bbox = new Float32Array(buf, 12, 6);
+      const off = 36;
+      const q = new Uint16Array(buf, off, nV * 3);
+      const ni = new Int8Array(buf, off + nV * 6, nV * 3);
+      const cu = new Uint8Array(buf, off + nV * 9, nV * 3);
+      for (let i = 0; i < nV; i++) {
+        for (let a = 0; a < 3; a++) {
+          const k = i * 3 + a;
+          pos[k] = bbox[a] + q[k] / 65535 * (bbox[a + 3] - bbox[a]);
+          nrm[k] = ni[k] / 127;
+          colors[i * 4 + a] = cu[k] / 255;
+        }
+        colors[i * 4 + 3] = 1;
+      }
+      const wide = nV > 65535;
+      idx = wide
+        ? new Uint32Array(buf, off + nV * 12, nT * 3)
+        : new Uint16Array(buf, off + nV * 12, nT * 3);
+    } else {
+      const offPos = 8;
+      const offNrm = offPos + nV * 12;
+      const offCol = offNrm + nV * 12;
+      pos.set(new Float32Array(buf, offPos, nV * 3));
+      nrm.set(new Float32Array(buf, offNrm, nV * 3));
+      const col4 = new Uint8Array(buf, offCol, nV * 4);
+      for (let i = 0; i < nV * 4; i++) colors[i] = col4[i] / 255;
+      idx = new Uint32Array(buf, offCol + nV * 4, nT * 3);
+    }
 
     const mesh = new B.Mesh(name, scene);
     const vd = new B.VertexData();
@@ -236,34 +280,29 @@
       });
     };
     return Promise.all(Array.from({ length: 12 }, worker)).then(() => {
-      // The map data spans three clusters kilometres apart; framing the whole
-      // bounding box lands the camera in the empty gap between them. Find the
-      // densest 100 m cell and open on that instead.
-      const BIN = 100;
-      const hist = new Map();
-      for (const p of data.instances) {
-        const k = Math.floor(p[1] / BIN) + ',' + Math.floor(p[2] / BIN);
-        hist.set(k, (hist.get(k) || 0) + 1);
-      }
-      let best = null, bestN = 0;
-      for (const [k, n] of hist) if (n > bestN) { bestN = n; best = k; }
-      const bc = best.split(',').map(Number);
-      const cx = (bc[0] + 0.5) * BIN, cz = (bc[1] + 0.5) * BIN;
+      // Once the Decorations tiles were given their real 64 m grid the map
+      // collapsed into one contiguous 1.5 km block, so framing the whole
+      // bounding box is now correct — the old "densest 100 m cell" hunt was
+      // working around three clusters that only existed because of that bug.
+      // The terrain mesh sits at the world origin and carries absolute vertex
+      // positions, so including it would stretch the frame back to (0, 0).
+      const terrainIdx = data.meshes.findIndex(m => m.name === 'terrain');
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const p of data.instances) {
-        if (Math.abs(p[1] - cx) > 700 || Math.abs(p[2] - cz) > 700) continue;
+        if (p[0] === terrainIdx) continue;
         x0 = Math.min(x0, p[1]); x1 = Math.max(x1, p[1]);
         z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]);
       }
       const span = Math.max(x1 - x0, z1 - z0, 120);
       state.target.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
       state.home.target.copyFrom(state.target);
-      state.radius = state.home.radius = B.Scalar.Clamp(span * 1.2, 60, 3000);
+      state.radius = state.home.radius = B.Scalar.Clamp(span * 1.9, 60, 2900);
       ground.scaling.set(span / 700, 1, span / 700);
-      ground.position.set(state.target.x, -0.4, state.target.z);
+      ground.position.set(state.target.x, -120, state.target.z);
       el.stat.innerHTML = '<b>' + meshes + '</b> 网格 · <b>' + drawn.toLocaleString() +
         '</b> 实例面 · 唯一几何 <b>' + (tris / 1000).toFixed(1) + 'K</b>';
       el.loading.classList.add('done');
+      applyUrlCamera();
       return made;
     });
   }
@@ -294,6 +333,7 @@
       meshes++;
     }
     fit(made);
+    applyUrlCamera();
     el.stat.innerHTML = '<b>' + meshes + '</b> 体 · <b>' + (tris / 1000).toFixed(1) + 'K</b> 三角面' +
       (data.stats ? ' · 原 <b>' + (data.stats.srcTris / 1000).toFixed(1) + 'K</b>' : '');
     el.loading.classList.add('done');

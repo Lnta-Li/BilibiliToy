@@ -2,32 +2,32 @@
 
 The map ships as streaming tiles (`BigMeshGroup_28_-62`, `Decorations_61_-118`,
 ...) and every tile is just a bag of `StaticMeshComponent`s whose
-`RelativeLocation` is measured from the tile origin. Tile size is a constant
-128 m and the grid origin is world zero, so a placement's world position is:
+`RelativeLocation` is measured from the tile centre. So a placement's world
+position is:
 
-    world = (tile_x * 128 + loc.x / 100, tile_y * 128 + loc.y / 100, loc.z / 100)
+    world = (tile_x + 0.5) * tile_size + loc.x / 100   (same for y)
 
-That one formula is the whole "自动读 Actor 变换" step — no hand-written
+Two things the first version got wrong, both handled in `tiles.py` now:
+
+  * tile size is not universal -- `Decorations_*` cells are 64 m, not 128 m,
+    so those instances used to land 3 km away from the buildings;
+  * the offset is measured from the tile centre, not its corner, which is
+    what the symmetric +-62 m spread of the in-tile offsets says.
+
+That one formula is the whole "自动读 Actor 变换" step -- no hand-written
 placement table, no per-region retyping.
 """
 import json
 import os
-import re
 import sys
-
-TILE_M = 128.0            # one streaming tile is 128 x 128 m
-UE_CM = 0.01              # UE centimetres -> metres
-TILE_RE = re.compile(r'_(-?\d+)_(-?\d+)$')
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 
+import tiles                                    # noqa: E402  (local helper)
 
-def tile_origin(name):
-    m = TILE_RE.search(name)
-    if not m:
-        return None
-    return int(m.group(1)) * TILE_M, int(m.group(2)) * TILE_M
+UE_CM = 0.01              # UE centimetres -> metres
 
 
 def load(path):
@@ -44,12 +44,20 @@ def build(rows):
     """Attach world positions and collapse identical meshes into one entry."""
     cache = {}
     out = []
-    skipped = 0
+    skipped = {}
+    per_group = {}
     for r in rows:
-        org = tile_origin(r['tile'])
-        if org is None:
-            skipped += 1
+        t = tiles.parse_tile(r['tile'])
+        if t is None:
+            skipped['noTile'] = skipped.get('noTile', 0) + 1
             continue
+        group = t[0]
+        # `Default_*` / `Landmark_*` tiles only hold `Cube.Cube` grey-box
+        # placeholders pinned to the tile origin: no art, no placement.
+        if group in ('Default', 'Landmark'):
+            skipped[group] = skipped.get(group, 0) + 1
+            continue
+        ox, oy = tiles.origin(r['tile'])
         lx, ly, lz = r['loc']
         mesh = r['mesh']
         idx = cache.get(mesh)
@@ -57,14 +65,16 @@ def build(rows):
             idx = cache[mesh] = len(cache) - 1
         out.append({
             'm': idx,
-            'p': [org[0] + lx * UE_CM, org[1] + ly * UE_CM, lz * UE_CM],
+            'p': [ox + lx * UE_CM, oy + ly * UE_CM, lz * UE_CM],
             'y': r['rot'][2],
             's': r['scale'],
             't': r['tile'],
         })
+        g = per_group.setdefault(group, {'n': 0, 'tile': t[3]})
+        g['n'] += 1
     # cache was built with an off-by-one guard, rebuild the ordered list
     meshes = list(cache.keys())
-    return meshes, out, skipped
+    return meshes, out, skipped, per_group
 
 
 def main():
@@ -73,7 +83,7 @@ def main():
     os.makedirs(outdir, exist_ok=True)
 
     rows = load(src)
-    meshes, inst, skipped = build(rows)
+    meshes, inst, skipped, per_group = build(rows)
     counts = [0] * len(meshes)
     for i in inst:
         counts[i['m']] += 1
@@ -91,14 +101,17 @@ def main():
         'instances': inst,
         'stats': {
             'components': len(rows), 'placed': len(inst), 'uniqueMeshes': len(meshes),
-            'skippedNoTile': skipped,
+            'skipped': skipped,
+            'groups': {g: v for g, v in sorted(per_group.items())},
             'bounds': [[round(min(xs), 1), round(min(zs), 1), round(min(ys), 1)],
                        [round(max(xs), 1), round(max(zs), 1), round(max(ys), 1)]],
         },
     }, open(os.path.join(outdir, 'instances.json'), 'w'), separators=(',', ':'))
 
-    print('components %d -> placed %d, unique meshes %d, skipped %d'
+    print('components %d -> placed %d, unique meshes %d, skipped %s'
           % (len(rows), len(inst), len(meshes), skipped))
+    for g, v in sorted(per_group.items()):
+        print('  %-16s %5d instances  (tile %.0f m)' % (g, v['n'], v['tile']))
     print('bounds x %.0f..%.0f  y %.0f..%.0f  z %.1f..%.1f'
           % (min(xs), max(xs), min(zs), max(zs), min(ys), max(ys)))
     top = sorted(range(len(meshes)), key=lambda n: -counts[n])[:12]

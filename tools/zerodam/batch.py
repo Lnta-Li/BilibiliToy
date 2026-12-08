@@ -18,6 +18,7 @@ import collections
 import json
 import multiprocessing as mp
 import os
+import re
 import subprocess
 import sys
 
@@ -31,6 +32,14 @@ DAM = os.path.join(ROOT, 'dist/ue-lod/DamLod/bin/Release/net10.0/DamLod.exe')
 UNPACK = os.path.join(DF, 'tools/DeltaUnpack/bin/Release/net8.0/DeltaUnpack.exe')
 WORK = os.path.join(ROOT, 'dist/ue-lod')
 OUT = os.path.join(ROOT, 'public/zerodam/data/map')
+
+# Not every decal is paint. The PCG road generator emits its *surface* as a
+# decal mesh -- an asphalt or soil ribbon a few centimetres thick -- and that
+# is the only thing telling the viewer where the roads run. Keep those and the
+# 3D ramp pieces, drop the wetness overlays and the rest of the paint.
+ROAD_DECAL = re.compile(r'GenerateRoad_(?!.*Wetness).*PCGMesh_Decal_Mesh', re.I)
+ROAD_PIECE = re.compile(r'RoadRampMesh', re.I)
+DECAL_LIFT = 0.06        # metres, so the ribbon clears the inferred ground
 
 
 def sh(cmd, env=None, quiet=False):
@@ -126,6 +135,30 @@ def _abstract_chunk(args):
     return rows
 
 
+def stages_repack():
+    """Rewrite blobs from the old float32 layout into the quantised one."""
+    import abstract
+    d = os.path.join(OUT, 'm')
+    if not os.path.isdir(d):
+        return
+    n = 0
+    saved = 0
+    for f in os.listdir(d):
+        if not f.endswith('.bin'):
+            continue
+        p = os.path.join(d, f)
+        with open(p, 'rb') as fh:
+            if fh.read(4) == abstract.MAGIC_V2:
+                continue
+        before = os.path.getsize(p)
+        V, N, C, I = abstract.read(p)
+        abstract.write(f[:-4], V, N, C, I, d)
+        saved += before - os.path.getsize(p)
+        n += 1
+    if n:
+        print('repack: %d legacy blobs quantised, %.1f MB reclaimed' % (n, saved / 1e6))
+
+
 def stages_abstract(data, keep, geo_dir, workers):
     out_dir = os.path.join(OUT, 'm')
     os.makedirs(out_dir, exist_ok=True)
@@ -149,32 +182,45 @@ def stages_abstract(data, keep, geo_dir, workers):
 def stages_pack(data, keep, info):
     meshes, inst = [], []
     remap = {}
+    skipped = collections.Counter()
+    # A mesh with no vertical extent is a plane in the source data, not a
+    # solid: tunnel-mouth masks, paved-yard sheets, terrain patches. On the
+    # board they land as large single-colour plates lying across the model,
+    # and the biggest one (a 47 x 73 m "entrance") is placed 250 times.
     for idx in keep:
         name = data['meshes'][idx].split('.')[0].rsplit('/', 1)[-1]
         meta = info.get(name)
         if not meta:
             continue
+        if meta['hi'][1] - meta['lo'][1] < 0.05:
+            skipped['sheet'] += 1
+            continue
         remap[idx] = len(meshes)
         meshes.append({'file': name + '.bin', 'name': name,
                        'tris': meta['tris'], 'src': meta['src'],
                        'lo': meta['lo'], 'hi': meta['hi']})
-    skipped = collections.Counter()
     for i in data['instances']:
         m = remap.get(i['m'])
         if m is None:
             continue
-        name = data['meshes'][i['m']].lower()
+        raw = data['meshes'][i['m']].lower()
+        name = data['meshes'][i['m']].split('.')[-2].rsplit('/', 1)[-1]
+        low = name.lower()
+        lift = 0.0
         # Decals are flat overlays pasted on a surface; on a flat-shaded board
         # they render as large single-colour sheets that swamp the geometry.
-        if 'decal' in name:
-            skipped['decal'] += 1
-            continue
+        # The whole `/Terrain/Decal/` folder counts -- its assets are ground
+        # patches with no "decal" in the name, and they float above the
+        # inferred terrain as pale green plates.
+        if 'decal' in low or '/decal/' in raw:
+            if ROAD_DECAL.search(name) or ROAD_PIECE.search(name):
+                lift = DECAL_LIFT
+                skipped['roadKept'] += 1
+            else:
+                skipped['decal'] += 1
+                continue
         # Collision hulls are invisible in game and are usually enormous slabs.
-        if 'collision' in name or 'occluder' in name:
-            skipped['collision'] += 1
-            continue
-        # Collision hulls are invisible in game and are usually enormous slabs.
-        if 'collision' in name or 'occluder' in name:
+        if 'collision' in low or 'occluder' in low:
             skipped['collision'] += 1
             continue
         # A handful of level actors are stretched proxies (a 2 m cabinet scaled
@@ -182,7 +228,7 @@ def stages_pack(data, keep, info):
         if max(abs(v) for v in i['s']) > 20:
             skipped['stretched'] += 1
             continue
-        inst.append([m, round(i['p'][0], 2), round(i['p'][1], 2), round(i['p'][2], 2),
+        inst.append([m, round(i['p'][0], 2), round(i['p'][1], 2), round(i['p'][2] + lift, 2),
                      round(i['y'], 1), round(i['s'][0], 3), round(i['s'][1], 3), round(i['s'][2], 3)])
     if skipped:
         print('pack: dropped %s' % dict(skipped))
@@ -213,6 +259,8 @@ def main():
     geo_dir = os.path.join(WORK, 'map-geo')
     if 'geo' not in skip:
         stages_geo(data, keep)
+    if 'repack' not in skip:
+        stages_repack()
     info = {}
     cache = os.path.join(WORK, 'map-abstract.json')
     if os.path.exists(cache):

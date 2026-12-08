@@ -110,12 +110,18 @@ ROLE = {
 }
 
 GROUND_WORDS = ('terrain', 'nature', 'road', 'ground', 'soil', 'cliff', 'rock',
-                'water', 'floor', 'dirt', 'sand', 'grass')
+               'water', 'floor', 'dirt', 'sand', 'grass')
+# A boulder is not a lawn. These keep the rock tone no matter which way the
+# face points -- painting the flat top of a cliff cluster grass-green is what
+# made the overview read as scattered leaves instead of terrain.
+ROCK_WORDS = ('cliff', 'rock', 'boulder', 'stone')
 
 
 def role_colour(pn, area, diag, use_mat, matc, name=''):
     """One flat colour per patch, chosen from the patch's role on the massing."""
     low = name.lower()
+    if any(w in low for w in ROCK_WORDS):
+        return ROLE['soil'] if pn[2] < -0.55 else ROLE['rock']
     if any(w in low for w in GROUND_WORDS):
         if pn[2] > 0.50:
             return ROLE['ground']
@@ -767,10 +773,15 @@ def passthrough(v, f, mat_col, name=''):
     # Style it the same way the abstracted meshes are styled, otherwise a
     # low-poly shell that skips abstraction keeps its source-material cream and
     # stands out as a pale slab next to its neighbours.
-    ground = any(w in name.lower() for w in GROUND_WORDS)
-    C = np.tile(ROLE['ground'] if ground else ROLE['wall'], (len(f), 1))
-    C[n[:, 2] > 0.5] = ROLE['ground'] if ground else ROLE['roof']
-    C[n[:, 2] < -0.5] = ROLE['soil'] if ground else ROLE['soffit']
+    lower = name.lower()
+    if any(w in lower for w in ROCK_WORDS):
+        C = np.tile(ROLE['rock'], (len(f), 1))
+        C[n[:, 2] < -0.55] = ROLE['soil']
+    else:
+        ground = any(w in lower for w in GROUND_WORDS)
+        C = np.tile(ROLE['ground'] if ground else ROLE['wall'], (len(f), 1))
+        C[n[:, 2] > 0.5] = ROLE['ground'] if ground else ROLE['roof']
+        C[n[:, 2] < -0.5] = ROLE['soil'] if ground else ROLE['soffit']
     C = np.repeat(C, 3, axis=0)
     I = np.arange(len(V), dtype=np.int64).reshape(-1, 3)
     return V, N, C, I
@@ -819,6 +830,11 @@ def hull_lowpoly(v, f, name, verbose=True):
     from scipy.spatial import ConvexHull
     vlab = components(f, len(v))          # vertex -> component id
     flab = vlab[f[:, 0]]
+    # Coplanarity tolerance for merging hull facets into one face. A fixed
+    # 2 cm is right for a boulder and far too tight for a 46 m cliff cluster,
+    # where it leaves the hull looking faceted for no reason.
+    diag = float(np.linalg.norm(v.max(0) - v.min(0)))
+    plane_tol = max(0.02, 0.005 * diag)
     V, N, C, I = [], [], [], []
     vert_base = 0
     made = 0
@@ -833,7 +849,7 @@ def hull_lowpoly(v, f, name, verbose=True):
         except Exception:                      # degenerate / coplanar points
             continue
         hf = hull.simplices.astype(np.int64)
-        label, planes, offsets = _planar_groups(pts, hf)
+        label, planes, offsets = _planar_groups(pts, hf, tol=plane_tol)
         for pid in range(len(planes)):
             m = np.flatnonzero(label == pid)
             if not len(m):
@@ -847,7 +863,11 @@ def hull_lowpoly(v, f, name, verbose=True):
                 p2 = np.stack([(p3 - normal * pd) @ t1, (p3 - normal * pd) @ t2], axis=1)
                 if abs(signed_area(p2)) < 0.05:
                     continue
-                idx = simplify_loop(p2, 0.12)
+                # A fixed 12 cm tolerance keeps every pebble on the rim of a
+                # 46 m cliff, and the silhouette comes out serrated like torn
+                # cloth. Scale it with the face's own size instead.
+                ext = float(np.linalg.norm(p2.max(0) - p2.min(0)))
+                idx = simplify_loop(p2, max(0.12, 0.022 * ext))
                 if len(idx) < 3:
                     continue
                 poly, tris = triangulate(p2[idx], [])
@@ -928,6 +948,17 @@ def abstract(mesh_dir, tune=None, verbose=True):
         cfg['min_patch'] = min(max(2.5e-4 * total_area, 0.012), 0.45)
     if cfg.get('thin_area') is None:
         cfg['thin_area'] = min(max(9.0e-4 * total_area, 0.40), 9.0)
+    # Past about 80 m across you are no longer looking at a facade, you are
+    # looking at an industrial mass or a landform: the dam body is 107 m long
+    # and at facade tolerances its curved face came apart into a fan of
+    # slivers. Widening the tolerances with size is what keeps those objects
+    # reading as a few clean planes instead of crumpled paper.
+    diag0 = float(np.linalg.norm(v.max(0) - v.min(0)))
+    if diag0 > 80.0 and not cfg.get('no_scale'):
+        k = min(diag0 / 80.0, 2.6)
+        cfg['grow_off'] = cfg.get('grow_off', 0.055) * k
+        cfg['grow_deg'] = cfg.get('grow_deg', 12.0) * (1.0 + (k - 1.0) * 0.55)
+        cfg['rdp'] = cfg.get('rdp', 0.055) * k
     src_tris = len(f)
     # A single merged slot means the per-face material ids carry no information.
     # Trust them only when the mesh really splits into several materials.
@@ -1144,22 +1175,82 @@ def abstract(mesh_dir, tune=None, verbose=True):
     return V, N, C, I, stats, meta
 
 
+MAGIC_V2 = b'ZL2\x00'
+
+
 def write(name, V, N, C, I, out_dir):
+    """Pack one mesh as a quantised blob.
+
+    Layout (little endian), 36 byte header then four vertex streams:
+
+        0   magic 'ZL2\\0'
+        4   u32 vertex count
+        8   u32 triangle count
+        12  f32 bbox min xyz, max xyz
+        36  u16 pos[3n]   bbox-normalised, 1/65535 of the span
+            i8  nrm[3n]   * 127
+            u8  col[3n]   rgb
+            u16 idx[3t]   u32 when the mesh has more than 65535 vertices
+
+    The flat-shaded pass has no texture coordinates and no smoothing groups,
+    so a vertex needs position, normal and colour and nothing else. Storing
+    them as floats cost 28 bytes per vertex against 12 here, and for the whole
+    map that was the difference between a 90 MB page and a 40 MB one. The u16
+    position error is span/65535 — 7 mm on a 500 m building, well under the
+    6 mm normal offset the facets already tolerate.
+    """
     os.makedirs(out_dir, exist_ok=True)
-    rgba = np.concatenate([np.clip(C, 0, 255).astype(np.uint8),
-                           np.full((len(C), 1), 255, dtype=np.uint8)], axis=1)
+    V = np.asarray(V, dtype=np.float64).reshape(-1, 3)
+    lo = V.min(0) if len(V) else np.zeros(3)
+    hi = V.max(0) if len(V) else np.zeros(3)
+    span = np.maximum(hi - lo, 1e-9)
+    pos = np.rint((V - lo) / span * 65535.0).astype(np.uint16)
+    nrm = np.rint(np.clip(np.asarray(N, dtype=np.float64), -1, 1) * 127.0).astype(np.int8)
+    col = np.clip(np.rint(np.asarray(C, dtype=np.float64)), 0, 255).astype(np.uint8)
+    wide = len(V) > 65535
+    I = np.asarray(I)
+    nt = I.size // 3
+    idx = I.astype(np.uint32 if wide else np.uint16)
+
     path = os.path.join(out_dir, name + '.bin')
     with open(path, 'wb') as fh:
-        fh.write(np.array([len(V), len(I)], dtype=np.uint32).tobytes())
-        fh.write(V.astype(np.float32).tobytes())
-        fh.write(N.astype(np.float32).tobytes())
-        fh.write(rgba.tobytes())
-        fh.write(I.astype(np.uint32).tobytes())
+        fh.write(MAGIC_V2)
+        fh.write(np.array([len(V), nt], dtype=np.uint32).tobytes())
+        fh.write(np.array([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], dtype=np.float32).tobytes())
+        fh.write(pos.tobytes())
+        fh.write(nrm.tobytes())
+        fh.write(col.tobytes())
+        fh.write(idx.tobytes())
     return {
         'file': name + '.bin',
-        'verts': int(len(V)), 'tris': int(len(I)),
+        'verts': int(len(V)), 'tris': int(nt),
         'bytes': os.path.getsize(path),
     }
+
+
+def read(path):
+    """Read a mesh blob, v2 or the float32 layout it replaced."""
+    raw = open(path, 'rb').read()
+    if not raw.startswith(MAGIC_V2):
+        nv, nt = np.frombuffer(raw, dtype=np.uint32, count=2)
+        off = 8
+        V = np.frombuffer(raw, dtype=np.float32, count=nv * 3, offset=off).reshape(-1, 3).copy()
+        N = np.frombuffer(raw, dtype=np.float32, count=nv * 3, offset=off + nv * 12).reshape(-1, 3).copy()
+        C4 = np.frombuffer(raw, dtype=np.uint8, count=nv * 4, offset=off + nv * 24).reshape(-1, 4)
+        I = np.frombuffer(raw, dtype=np.uint32, count=nt * 3, offset=off + nv * 28).reshape(-1, 3).copy()
+        return V, N, C4[:, :3].copy(), I
+    nv, nt = np.frombuffer(raw, dtype=np.uint32, count=2, offset=4)
+    bbox = np.frombuffer(raw, dtype=np.float32, count=6, offset=12)
+    lo, vs = bbox[:3].astype(np.float64), (bbox[3:] - bbox[:3]).astype(np.float64)
+    off = 36
+    pos = np.frombuffer(raw, dtype=np.uint16, count=nv * 3, offset=off).reshape(-1, 3)
+    V = lo + pos.astype(np.float64) / 65535.0 * vs
+    N = np.frombuffer(raw, dtype=np.int8, count=nv * 3, offset=off + nv * 6).reshape(-1, 3)
+    N = N.astype(np.float64) / 127.0
+    C = np.frombuffer(raw, dtype=np.uint8, count=nv * 3, offset=off + nv * 9).reshape(-1, 3).copy()
+    dt = np.uint32 if nv > 65535 else np.uint16
+    I = np.frombuffer(raw, dtype=dt, count=nt * 3, offset=off + nv * 12).reshape(-1, 3).astype(np.uint32)
+    return V, N, C, I
 
 
 def run_one(name, raw_dir, out_root, tune=None, verbose=True):

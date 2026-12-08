@@ -79,13 +79,20 @@ if (mode == "oodle")
 
 if (mode == "inst")
 {
-    // inst <root> <out.jsonl> <package...> : every static mesh placement in the
-    // level, one JSON object per line. This is the map's ground truth: the
-    // level ships as tiles of StaticMeshComponents, not as a scene file.
+    // inst <root> <out.jsonl> <package...> | inst <root> <out.jsonl> @list.json
+    // Every static mesh placement in the level, one JSON object per line. This
+    // is the map's ground truth: the level ships as tiles of
+    // StaticMeshComponents, not as a scene file.
     var outPath = Path.GetFullPath(args[2]);
+    // 300 tile packages overflow the Windows command line, so a @-prefixed
+    // argument names a JSON array of package paths instead.
+    var refs = args.Skip(3).ToList();
+    if (refs.Count == 1 && refs[0].StartsWith('@'))
+        refs = JsonSerializer.Deserialize<string[]>(File.ReadAllText(refs[0][1..]))!.ToList();
     using var w = new StreamWriter(outPath, false, System.Text.Encoding.UTF8);
     var total = 0;
-    foreach (var reference in args.Skip(3))
+    var failed = 0;
+    foreach (var reference in refs)
     {
         try
         {
@@ -113,9 +120,9 @@ if (mode == "inst")
                 total++;
             }
         }
-        catch (Exception ex) { Console.Error.WriteLine($"{reference}: FAILED {ex.Message}"); }
+        catch (Exception ex) { Console.Error.WriteLine($"{reference}: FAILED {ex.Message}"); failed++; }
     }
-    Console.WriteLine($"instances: {total}");
+    Console.WriteLine($"instances: {total} from {refs.Count} packages ({failed} failed)");
     return 0;
 }
 
