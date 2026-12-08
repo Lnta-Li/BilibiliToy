@@ -1,0 +1,220 @@
+(function () {
+  'use strict';
+
+  const B = BABYLON;
+  const el = {
+    canvas: document.getElementById('c'),
+    stat: document.getElementById('stat'),
+    fps: document.getElementById('fps'),
+    loading: document.getElementById('loading'),
+    error: document.getElementById('error')
+  };
+
+  function fail(msg) {
+    el.error.hidden = false;
+    el.error.textContent = String(msg);
+    el.loading.classList.add('done');
+  }
+
+  const engine = new B.Engine(el.canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
+  engine.setHardwareScalingLevel(Math.min(1, 1 / (window.devicePixelRatio || 1)));
+  const scene = new B.Scene(engine);
+  scene.clearColor = new B.Color4(0.086, 0.094, 0.106, 1);
+  scene.ambientColor = new B.Color3(0.17, 0.18, 0.2);
+
+  // ---------------------------------------------------------------- lights
+  const SUN = new B.Vector3(-0.50, -0.70, -0.48);
+  const sun = new B.DirectionalLight('sun', SUN.clone().normalize(), scene);
+  sun.intensity = 1.58;
+  sun.diffuse = new B.Color3(1.0, 0.96, 0.88);
+  sun.specular = new B.Color3(0.08, 0.08, 0.08);
+
+  const hemi = new B.HemisphericLight('hemi', new B.Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.54;
+  hemi.diffuse = new B.Color3(0.80, 0.82, 0.84);
+  hemi.groundColor = new B.Color3(0.34, 0.32, 0.27);
+
+  const fill = new B.DirectionalLight('fill', new B.Vector3(0.6, -0.35, -0.7), scene);
+  fill.intensity = 0.30;
+  fill.diffuse = new B.Color3(0.66, 0.72, 0.82);
+
+  const shadow = new B.ShadowGenerator(2048, sun);
+  shadow.usePercentageCloserFiltering = true;
+  shadow.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+  shadow.darkness = 0.28;
+  shadow.bias = 0.0012;
+  shadow.normalBias = 0.01;
+
+  // ---------------------------------------------------------------- camera
+  const camera = new B.ArcRotateCamera('cam', Math.PI * 0.30, 1.00, 190,
+    new B.Vector3(0, 4, 0), scene);
+  camera.fov = 0.42;
+  camera.minZ = 1;
+  camera.maxZ = 4000;
+  camera.lowerBetaLimit = 1.00;
+  camera.upperBetaLimit = 1.00;
+  camera.lowerRadiusLimit = 22;
+  camera.upperRadiusLimit = 620;
+  camera.attachControl(el.canvas, true);
+  camera.panningSensibility = 0;
+  camera.allowUpsideDown = false;
+
+  // fixed bird's-eye: drag pans on the ground plane, wheel zooms
+  const state = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: camera.target.clone() };
+  state.home = { alpha: state.alpha, beta: state.beta, radius: state.radius, target: state.target.clone() };
+
+  let drag = null;
+  el.canvas.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
+    el.canvas.setPointerCapture(e.pointerId);
+  });
+  el.canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const k = state.radius * 0.0016;
+    const right = new B.Vector3(Math.cos(state.alpha), 0, -Math.sin(state.alpha));
+    const fwd = new B.Vector3(Math.sin(state.alpha), 0, Math.cos(state.alpha));
+    const dx = (e.clientX - drag.x) * k;
+    const dz = (e.clientY - drag.y) * k / Math.max(0.35, Math.cos(state.beta));
+    state.target.addInPlace(right.scale(-dx)).addInPlace(fwd.scale(-dz));
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const endDrag = () => { drag = null; };
+  el.canvas.addEventListener('pointerup', endDrag);
+  el.canvas.addEventListener('pointercancel', endDrag);
+  el.canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const f = Math.exp(e.deltaY * 0.0012);
+    state.radius = B.Scalar.Clamp(state.radius * f, 24, 620);
+  }, { passive: false });
+  el.canvas.addEventListener('dblclick', () => {
+    state.target.copyFrom(state.home.target);
+    state.radius = state.home.radius;
+  });
+
+  // pinch
+  let pinch = null;
+  el.canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: true });
+  el.canvas.addEventListener('touchmove', (e) => {
+    if (pinch && e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY);
+      state.radius = B.Scalar.Clamp(state.radius * (pinch / Math.max(d, 1)), 24, 620);
+      pinch = d;
+    }
+  }, { passive: true });
+  el.canvas.addEventListener('touchend', () => { pinch = null; }, { passive: true });
+
+  // ---------------------------------------------------------------- ground
+  const groundMat = new B.StandardMaterial('groundMat', scene);
+  groundMat.diffuseColor = new B.Color3(0.235, 0.245, 0.215);
+  groundMat.specularColor = B.Color3.Black();
+  const ground = B.MeshBuilder.CreateGround('ground', { width: 1400, height: 1400, subdivisions: 2 }, scene);
+  ground.material = groundMat;
+  ground.receiveShadows = true;
+  ground.position.y = -0.4;
+
+  // ---------------------------------------------------------------- loader
+  const MAT = new B.StandardMaterial('lodMat', scene);
+  MAT.diffuseColor = new B.Color3(1, 1, 1);
+  MAT.specularColor = new B.Color3(0.04, 0.04, 0.04);
+  MAT.specularPower = 8;
+  // keeps back-turned surfaces from going to pure black — reads as bounced light
+  MAT.ambientColor = new B.Color3(0.36, 0.37, 0.38);
+  MAT.backFaceCulling = false;
+
+  function buildMesh(name, buf, place, yaw) {
+    const head = new Uint32Array(buf, 0, 2);
+    const nV = head[0], nT = head[1];
+    const offPos = 8;
+    const offNrm = offPos + nV * 12;
+    const offCol = offNrm + nV * 12;
+    const offIdx = offCol + nV * 4;
+
+    const pos = new Float32Array(buf, offPos, nV * 3);
+    const nrm = new Float32Array(buf, offNrm, nV * 3);
+    const col4 = new Uint8Array(buf, offCol, nV * 4);
+    const idx = new Uint32Array(buf, offIdx, nT * 3);
+
+    const colors = new Float32Array(nV * 4);
+    for (let i = 0; i < nV * 4; i++) colors[i] = col4[i] / 255;
+
+    const mesh = new B.Mesh(name, scene);
+    const vd = new B.VertexData();
+    vd.positions = pos;
+    vd.normals = nrm;
+    vd.colors = colors;
+    vd.indices = new Uint32Array(idx);
+    vd.applyToMesh(mesh, false);
+    mesh.material = MAT;
+    mesh.position.set(place[0], place[1], place[2]);
+    mesh.rotation.y = yaw * Math.PI / 180;
+    mesh.receiveShadows = true;
+    shadow.addShadowCaster(mesh);
+    return mesh;
+  }
+
+  let tris = 0, meshes = 0;
+  const q = new URLSearchParams(location.search);
+  const sceneUrl = q.get('scene') || 'data/scene.json';
+  const base = sceneUrl.replace(/[^/]*$/, '');
+
+  function fit(all) {
+    let min = new B.Vector3(1e9, 1e9, 1e9), max = new B.Vector3(-1e9, -1e9, -1e9);
+    for (const m of all) {
+      const bi = m.getBoundingInfo().boundingBox;
+      min = B.Vector3.Minimize(min, bi.minimumWorld);
+      max = B.Vector3.Maximize(max, bi.maximumWorld);
+    }
+    const c = min.add(max).scale(0.5);
+    const span = Math.max(max.x - min.x, max.z - min.z, (max.y - min.y) * 1.6);
+    state.target.set(c.x, min.y + (max.y - min.y) * 0.35, c.z);
+    state.home.target.copyFrom(state.target);
+    state.radius = B.Scalar.Clamp(span * 2.0 + 14, 22, 620);
+    state.home.radius = state.radius;
+  }
+
+  fetch(sceneUrl).then(r => r.json()).then(async (data) => {
+    const made = [];
+    for (const p of data.parts) {
+      const res = await fetch(base + p.file);
+      const buf = await res.arrayBuffer();
+      made.push(buildMesh(p.file.replace('.bin', ''), buf, p.place, p.yaw || 0));
+      tris += p.tris;
+      meshes++;
+    }
+    fit(made);
+    el.stat.innerHTML = '<b>' + meshes + '</b> 体 · <b>' + (tris / 1000).toFixed(1) + 'K</b> 三角面' +
+      (data.stats ? ' · 原 <b>' + (data.stats.srcTris / 1000).toFixed(1) + 'K</b>' : '');
+    el.loading.classList.add('done');
+  }).catch(fail);
+
+  // ---------------------------------------------------------------- loop
+  let frames = 0, acc = 0;
+  engine.runRenderLoop(() => {
+    camera.alpha = state.alpha;
+    camera.beta = state.beta;
+    camera.radius = state.radius;
+    camera.target.copyFrom(state.target);
+    camera.setTarget(state.target);
+    // keep the sun-shifted shadow frustum centred on the view target
+    sun.position.set(state.target.x + 260, state.target.y + 330, state.target.z - 200);
+    sun.shadowMinZ = 10;
+    sun.shadowMaxZ = 1200;
+
+    scene.render();
+    acc += engine.getDeltaTime();
+    frames++;
+    if (acc > 500) {
+      el.fps.textContent = Math.round(frames * 1000 / acc) + ' FPS';
+      frames = 0; acc = 0;
+    }
+  });
+
+  window.addEventListener('resize', () => engine.resize());
+  window.__zerodam = { scene, camera, state, engine };
+})();

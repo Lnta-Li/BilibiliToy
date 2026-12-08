@@ -1,0 +1,30 @@
+{
+ "anchor": [
+  0,
+  0
+ ],
+ "parts": [
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01d.bin",
+   "tris": 7692,
+   "verts": 23076,
+   "place": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0.0,
+   "size": [
+    40.4,
+    7.48,
+    12.92
+   ],
+   "src_tris": 17386
+  }
+ ],
+ "stats": {
+  "srcTris": 17386,
+  "tris": 7692
+ },
+ "base": "./"
+}

@@ -1,0 +1,30 @@
+{
+ "anchor": [
+  0,
+  0
+ ],
+ "parts": [
+  {
+   "file": "SM_Building_Industrial_WareHouse_01D.bin",
+   "tris": 7060,
+   "verts": 21180,
+   "place": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0.0,
+   "size": [
+    21.6,
+    15.15,
+    42.66
+   ],
+   "src_tris": 11538
+  }
+ ],
+ "stats": {
+  "srcTris": 11538,
+  "tris": 7060
+ },
+ "base": "./"
+}

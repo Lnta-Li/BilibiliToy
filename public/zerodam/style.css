@@ -1,0 +1,43 @@
+:root {
+  --ink: #e8e2d4;
+  --dim: #a49c8a;
+  --amber: #dda24b;
+  --panel: rgba(24, 26, 24, 0.72);
+  --edge: rgba(232, 226, 212, 0.16);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #14161a; overflow: hidden; }
+body { font: 13px/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); }
+#stage { position: fixed; inset: 0; }
+#c { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+
+.hud { position: fixed; left: 20px; top: 18px; pointer-events: none; }
+.title { display: flex; flex-direction: column; gap: 2px; }
+.title b { font-size: 17px; letter-spacing: .06em; font-weight: 600; }
+.title span { color: var(--dim); font-size: 11.5px; letter-spacing: .16em; }
+
+.chips { display: flex; gap: 8px; margin-top: 12px; }
+.chip {
+  padding: 4px 10px; border: 1px solid var(--edge); border-radius: 3px;
+  background: var(--panel); font-size: 11.5px; letter-spacing: .08em; color: var(--dim);
+  backdrop-filter: blur(6px);
+}
+.chip b { color: var(--amber); font-weight: 600; }
+
+.hint {
+  position: fixed; left: 20px; bottom: 18px; color: var(--dim);
+  font-size: 11.5px; letter-spacing: .12em;
+}
+
+#loading {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: #14161a; color: var(--dim); letter-spacing: .2em; font-size: 12px;
+  transition: opacity .35s; z-index: 20;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+
+#error {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: 520px; padding: 18px 22px; border: 1px solid #7a3a3a;
+  background: #2a1a1a; color: #f0cfcf; font-size: 12.5px; white-space: pre-wrap; z-index: 30;
+}

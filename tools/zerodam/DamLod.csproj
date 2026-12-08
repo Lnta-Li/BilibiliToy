@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DamLod</AssemblyName>
+    <RootNamespace>DamLod</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="CUE4Parse"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/CUE4Parse.dll</HintPath></Reference>
+    <Reference Include="CUE4Parse-Conversion"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/CUE4Parse-Conversion.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/Newtonsoft.Json.dll</HintPath></Reference>
+    <Reference Include="OffiUtils"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/OffiUtils.dll</HintPath></Reference>
+    <Reference Include="SkiaSharp"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/SkiaSharp.dll</HintPath></Reference>
+    <Reference Include="Zlib-ng.NET"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/Zlib-ng.NET.dll</HintPath></Reference>
+    <Reference Include="Oodle.NET"><HintPath>E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/Oodle.NET.dll</HintPath></Reference>
+    <None Include="E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="E:/UE Projects/DF/tools/DeltaRestore/bin/Release/net10.0/runtimes/win-x64/native/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零号大坝 · 原模减面试验</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+
+<div class="hud">
+  <div class="title">
+    <b>零号大坝 · 行政区</b>
+    <span>原版模型 → 减面低模</span>
+  </div>
+  <div class="chips">
+    <span class="chip" id="stat">载入中</span>
+    <span class="chip" id="fps">-- FPS</span>
+  </div>
+  <div class="hint">拖拽平移 · 滚轮缩放 · 双击复位</div>
+</div>
+
+<div id="loading">正在解码低模…</div>
+<div id="error" hidden></div>
+
+<script src="/vendor/babylon/babylon.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
