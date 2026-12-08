@@ -9,3 +9,6 @@ dist/
 
 # 未抽象的原模对照数据，可由 abstract.py 重新生成，不入库
 public/zerodam/data/rawsrc/
+
+# 由 tools/zerodam/batch.py 从 Pak 现场生成的整图数据（约 50 MB），不入库
+public/zerodam/data/map/

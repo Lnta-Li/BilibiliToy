@@ -63,11 +63,11 @@
     new B.Vector3(0, 4, 0), scene);
   camera.fov = 0.42;
   camera.minZ = 1;
-  camera.maxZ = 4000;
+  camera.maxZ = 24000;
   camera.lowerBetaLimit = 0.62;
   camera.upperBetaLimit = 0.62;
   camera.lowerRadiusLimit = 22;
-  camera.upperRadiusLimit = 620;
+  camera.upperRadiusLimit = 3000;
   camera.attachControl(el.canvas, true);
   camera.panningSensibility = 0;
   camera.allowUpsideDown = false;
@@ -97,7 +97,7 @@
   el.canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const f = Math.exp(e.deltaY * 0.0012);
-    state.radius = B.Scalar.Clamp(state.radius * f, 24, 620);
+    state.radius = B.Scalar.Clamp(state.radius * f, 24, 3000);
   }, { passive: false });
   el.canvas.addEventListener('dblclick', () => {
     state.target.copyFrom(state.home.target);
@@ -116,7 +116,7 @@
     if (pinch && e.touches.length === 2) {
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY);
-      state.radius = B.Scalar.Clamp(state.radius * (pinch / Math.max(d, 1)), 24, 620);
+      state.radius = B.Scalar.Clamp(state.radius * (pinch / Math.max(d, 1)), 24, 3000);
       pinch = d;
     }
   }, { passive: true });
@@ -174,10 +174,99 @@
     return mesh;
   }
 
-  let tris = 0, meshes = 0;
+  let tris = 0, meshes = 0, drawn = 0;
   const q = new URLSearchParams(location.search);
   const sceneUrl = q.get('scene') || 'data/group/scene.json';
   const base = sceneUrl.replace(/[^/]*$/, '');
+
+  // ---------------------------------------------------------------- map mode
+  // The whole map ships as ~1.3k unique meshes placed 17k times. One mesh per
+  // unique asset plus a thin-instance matrix buffer per asset keeps the geometry
+  // upload tiny: the same wall is uploaded once and drawn 536 times.
+  const DEG = Math.PI / 180;
+
+  function buildInstanced(name, buf, places) {
+    const src = buildMesh(name, buf, [0, 0, 0], 0);
+    src.rotation.y = 0;
+    const m = new Float32Array(places.length * 16);
+    const mat = new B.Matrix();
+    const pos = new B.Vector3(), scl = new B.Vector3(), quat = new B.Quaternion();
+    for (let i = 0; i < places.length; i++) {
+      const p = places[i];
+      // instance payload is (mesh, UE x, UE y, UE z, yaw, sx, sy, sz): the
+      // renderer wants Y-up, so UE y becomes depth and UE z becomes height
+      pos.set(p[1], p[3], p[2]);
+      // UE yaw is about +Z; after swapping Y/Z the same turn runs the other way
+      B.Quaternion.RotationAxisToRef(B.Axis.Y, -(p[4] || 0) * DEG, quat);
+      // UE scale (x, y, z) becomes (x, z, y) once Z-up turns into Y-up
+      scl.set(p[5], p[7], p[6]);
+      B.Matrix.ComposeToRef(scl, quat, pos, mat);
+      mat.copyToArray(m, i * 16);
+    }
+    src.thinInstanceSetBuffer('matrix', m, 16, false);
+    src.thinInstanceRefreshBoundingInfo(false);
+    return src;
+  }
+
+  function loadMap(data) {
+    const byMesh = new Map();
+    for (const p of data.instances) {
+      let a = byMesh.get(p[0]);
+      if (!a) byMesh.set(p[0], a = []);
+      a.push(p);
+    }
+    // 1.3k files: firing them all at once trips the dev server, so keep a
+    // small window in flight
+    const queue = [];
+    data.meshes.forEach((m, i) => {
+      const places = byMesh.get(i);
+      if (places) queue.push({ m, places });
+    });
+    const made = [];
+    let cursor = 0;
+    const worker = () => {
+      const job = queue[cursor++];
+      if (!job) return Promise.resolve();
+      return fetch(base + 'm/' + job.m.file).then(r => r.arrayBuffer()).then(buf => {
+        made.push(buildInstanced(job.m.name, buf, job.places));
+        tris += job.m.tris;
+        drawn += job.m.tris * job.places.length;
+        meshes++;
+        return worker();
+      });
+    };
+    return Promise.all(Array.from({ length: 12 }, worker)).then(() => {
+      // The map data spans three clusters kilometres apart; framing the whole
+      // bounding box lands the camera in the empty gap between them. Find the
+      // densest 100 m cell and open on that instead.
+      const BIN = 100;
+      const hist = new Map();
+      for (const p of data.instances) {
+        const k = Math.floor(p[1] / BIN) + ',' + Math.floor(p[2] / BIN);
+        hist.set(k, (hist.get(k) || 0) + 1);
+      }
+      let best = null, bestN = 0;
+      for (const [k, n] of hist) if (n > bestN) { bestN = n; best = k; }
+      const bc = best.split(',').map(Number);
+      const cx = (bc[0] + 0.5) * BIN, cz = (bc[1] + 0.5) * BIN;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const p of data.instances) {
+        if (Math.abs(p[1] - cx) > 700 || Math.abs(p[2] - cz) > 700) continue;
+        x0 = Math.min(x0, p[1]); x1 = Math.max(x1, p[1]);
+        z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]);
+      }
+      const span = Math.max(x1 - x0, z1 - z0, 120);
+      state.target.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+      state.home.target.copyFrom(state.target);
+      state.radius = state.home.radius = B.Scalar.Clamp(span * 1.2, 60, 3000);
+      ground.scaling.set(span / 700, 1, span / 700);
+      ground.position.set(state.target.x, -0.4, state.target.z);
+      el.stat.innerHTML = '<b>' + meshes + '</b> 网格 · <b>' + drawn.toLocaleString() +
+        '</b> 实例面 · 唯一几何 <b>' + (tris / 1000).toFixed(1) + 'K</b>';
+      el.loading.classList.add('done');
+      return made;
+    });
+  }
 
   function fit(all) {
     let min = new B.Vector3(1e9, 1e9, 1e9), max = new B.Vector3(-1e9, -1e9, -1e9);
@@ -190,11 +279,12 @@
     const span = Math.max(max.x - min.x, max.z - min.z, (max.y - min.y) * 1.6) * 1.12;
     state.target.set(c.x, min.y + (max.y - min.y) * 0.35, c.z);
     state.home.target.copyFrom(state.target);
-    state.radius = B.Scalar.Clamp(span * 2.05 + 15, 22, 620);
+    state.radius = B.Scalar.Clamp(span * 2.05 + 15, 22, 3000);
     state.home.radius = state.radius;
   }
 
   fetch(sceneUrl).then(r => r.json()).then(async (data) => {
+    if (data.instances) return loadMap(data);
     const made = [];
     for (const p of data.parts) {
       const res = await fetch(base + p.file);

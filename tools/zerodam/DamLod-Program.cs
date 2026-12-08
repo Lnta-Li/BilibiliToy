@@ -13,11 +13,142 @@ using CUE4Parse_Conversion.Options;
 if (args.Length < 2) { Console.WriteLine("DamLod <mode> <root> [args...]"); return 1; }
 var mode = args[0];
 var root = Path.GetFullPath(args[1]);
-var version = new VersionContainer(EGame.GAME_DeltaForce,
-    optionOverrides: new Dictionary<string, bool> { ["DeltaForce.GeometryOnly"] = true });
+// GeometryOnly strips bulk data we sometimes need (terrain heightmaps, level
+// actor arrays), so the probing modes run with the stock container.
+var geometryOnly = mode is "geo" or "ls";
+var version = geometryOnly
+    ? new VersionContainer(EGame.GAME_DeltaForce,
+        optionOverrides: new Dictionary<string, bool> { ["DeltaForce.GeometryOnly"] = true })
+    : new VersionContainer(EGame.GAME_DeltaForce);
 using var provider = new DefaultFileProvider(Path.Combine(root, "unpacked", "DeltaForce"),
     SearchOption.AllDirectories, version, StringComparer.OrdinalIgnoreCase);
 provider.Initialize();
+
+// The terrain lives in the game's own CDLOD plugin, whose assets derive from a
+// bare UBinaryAsset. CUE4Parse has no reader for it, so the payload is invisible
+// through the normal export objects. Registering a reader that swallows the
+// remaining serialized bytes is enough to get the raw heightfield out.
+CUE4Parse.UE4.Assets.ObjectTypeRegistry.RegisterClass("BinaryAsset", typeof(UBinaryBlob));
+
+if (mode == "blob")
+{
+    // blob <root> <outDir> <package...> : dump the raw payload of a BinaryAsset
+    var outDir = Path.GetFullPath(args[2]);
+    Directory.CreateDirectory(outDir);
+    foreach (var reference in args.Skip(3))
+    {
+        try
+        {
+            var pkg = provider.LoadPackage(reference);
+            var first = pkg.GetExports().FirstOrDefault();
+            var e = first as UBinaryBlob;
+            if (e?.Data is null)
+            {
+                Console.WriteLine($"{reference}: no payload (type={first?.GetType().FullName}, props={first?.Properties?.Count})");
+                continue;
+            }
+            var file = Path.Combine(outDir, Path.GetFileName(reference) + ".bin");
+            File.WriteAllBytes(file, e.Data);
+            Console.WriteLine($"{Path.GetFileName(reference)}: {e.Data.Length} bytes -> {file}");
+        }
+        catch (Exception ex) { Console.WriteLine($"{reference}: FAILED {ex.Message}"); }
+    }
+    return 0;
+}
+
+if (mode == "oodle")
+{
+    // oodle <root> <in> <offset> <compSize> <rawSize> <out> : try the Oodle codec
+    var src = File.ReadAllBytes(args[2]);
+    var offset = int.Parse(args[3]);
+    var compSize = int.Parse(args[4]);
+    var rawSize = int.Parse(args[5]);
+    var dst = new byte[rawSize];
+    try
+    {
+        if (CUE4Parse.Compression.OodleHelper.Instance is null)
+            CUE4Parse.Compression.OodleHelper.Initialize(new OodleDotNet.Oodle(args.Length > 7 ? args[7] : "oo2core_8_win64.dll"));
+        CUE4Parse.Compression.OodleHelper.Decompress(src, offset, compSize, dst, 0, rawSize);
+        File.WriteAllBytes(args[6], dst);
+        var head = string.Join(",", Enumerable.Range(0, 8).Select(i => BitConverter.ToUInt16(dst, i * 2)));
+        Console.WriteLine($"ok raw={rawSize} first u16: {head}");
+    }
+    catch (Exception ex) { Console.WriteLine($"oodle failed: {ex.Message}"); }
+    return 0;
+}
+
+if (mode == "inst")
+{
+    // inst <root> <out.jsonl> <package...> : every static mesh placement in the
+    // level, one JSON object per line. This is the map's ground truth: the
+    // level ships as tiles of StaticMeshComponents, not as a scene file.
+    var outPath = Path.GetFullPath(args[2]);
+    using var w = new StreamWriter(outPath, false, System.Text.Encoding.UTF8);
+    var total = 0;
+    foreach (var reference in args.Skip(3))
+    {
+        try
+        {
+            var pkg = provider.LoadPackage(reference);
+            var tile = Path.GetFileNameWithoutExtension(reference);
+            foreach (var e in pkg.GetExports())
+            {
+                if (e.ExportType != "StaticMeshComponent") continue;
+                var mesh = e.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FPackageIndex?>("StaticMesh");
+                var meshPath = mesh?.ResolvedObject?.GetPathName();
+                if (string.IsNullOrEmpty(meshPath)) continue;
+                var loc = e.GetOrDefault<CUE4Parse.UE4.Objects.Core.Math.FVector?>("RelativeLocation");
+                var rot = e.GetOrDefault<CUE4Parse.UE4.Objects.Core.Math.FRotator?>("RelativeRotation");
+                var scl = e.GetOrDefault<CUE4Parse.UE4.Objects.Core.Math.FVector?>("RelativeScale3D");
+                w.Write(JsonSerializer.Serialize(new
+                {
+                    tile,
+                    name = e.Name,
+                    mesh = meshPath,
+                    loc = new[] { loc?.X ?? 0f, loc?.Y ?? 0f, loc?.Z ?? 0f },
+                    rot = new[] { rot?.Roll ?? 0f, rot?.Pitch ?? 0f, rot?.Yaw ?? 0f },
+                    scale = new[] { scl?.X ?? 1f, scl?.Y ?? 1f, scl?.Z ?? 1f },
+                }));
+                w.Write('\n');
+                total++;
+            }
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"{reference}: FAILED {ex.Message}"); }
+    }
+    Console.WriteLine($"instances: {total}");
+    return 0;
+}
+
+if (mode == "exp")
+{
+    // exp <root> <package path> : what is inside this asset, and how big is it
+    var pkg = provider.LoadPackage(args[2]);
+    var exports = pkg.GetExports().ToList();
+    Console.WriteLine($"package {pkg.Name}: {exports.Count} exports");
+    for (var i = 0; i < exports.Count; i++)
+    {
+        var e = exports[i];
+        Console.WriteLine($"  [{i}] {e.ExportType,-34} {e.Name,-40} props={e.Properties?.Count ?? 0}");
+    }
+    return 0;
+}
+
+if (mode == "props")
+{
+    // props <root> <package path> [export index] : tagged properties as text
+    var pkg = provider.LoadPackage(args[2]);
+    var want = args.Length > 3 ? int.Parse(args[3]) : -1;
+    var list = pkg.GetExports().ToList();
+    for (var i = 0; i < list.Count; i++)
+    {
+        if (want >= 0 && i != want) continue;
+        var e = list[i];
+        Console.WriteLine($"=== [{i}] {e.ExportType} {e.Name}");
+        foreach (var p in e.Properties ?? new())
+            Console.WriteLine($"  {p.Name.Text} ({p.PropertyType.Text}, {p.Size}B) = {Describe(p.Tag?.GenericValue)}");
+    }
+    return 0;
+}
 
 if (mode == "ls")
 {
@@ -153,4 +284,56 @@ static byte[] ToU32(uint[] v)
     var b = new byte[v.Length * 4];
     Buffer.BlockCopy(v, 0, b, 0, b.Length);
     return b;
+}
+
+static string Describe(object? v, int depth = 0)
+{
+    if (v is null) return "null";
+    if (depth > 3) return v.GetType().Name;
+    switch (v)
+    {
+        case string s: return "\"" + s + "\"";
+        case Array arr:
+        {
+            var parts = arr.Cast<object?>().Take(24).Select(x => Describe(x, depth + 1));
+            var tail = arr.Length > 24 ? $", ... ({arr.Length})" : "";
+            return "[" + string.Join(", ", parts) + tail + "]";
+        }
+        case System.Collections.IDictionary d:
+        {
+            var parts = new List<string>();
+            var n = 0;
+            foreach (System.Collections.DictionaryEntry kv in d)
+            {
+                if (n++ >= 16) { parts.Add("..."); break; }
+                parts.Add($"{kv.Key}={Describe(kv.Value, depth + 1)}");
+            }
+            return "{" + string.Join(", ", parts) + "}";
+        }
+        case CUE4Parse.UE4.Objects.UObject.FPackageIndex idx:
+            return idx.ResolvedObject?.GetPathName() ?? $"index({idx.Index})";
+    }
+    var t = v.GetType();
+    var fields = t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+    if (fields.Length is > 0 and <= 8)
+        return t.Name + "(" + string.Join(", ", fields.Select(f => $"{f.Name}:{Describe(f.GetValue(v), depth + 1)}")) + ")";
+    return v.ToString() ?? t.Name;
+}
+
+
+/// <summary>Raw payload carrier for exports whose class has no CUE4Parse reader.</summary>
+public class UBinaryBlob : CUE4Parse.UE4.Assets.Exports.UObject
+{
+    public byte[]? Data;
+
+    public override void Deserialize(CUE4Parse.UE4.Assets.Readers.FAssetArchive Ar, long validPos)
+    {
+        // Take the whole export body, not just what base parsing leaves behind:
+        // these assets carry no tagged properties, so the generic reader walks
+        // straight over the payload as if it were an empty property list.
+        var start = Ar.Position;
+        var length = (int)(validPos - start);
+        if (length > 0) Data = Ar.ReadBytesAt(start, length);
+        base.Deserialize(Ar, validPos);
+    }
 }

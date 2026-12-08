@@ -102,11 +102,26 @@ ROLE = {
     'roof':   hexrgb('#7f95a3'),   # cool slate: roof must not melt into facade
     'soffit': hexrgb('#b9b09c'),   # undersides, recesses
     'trim':   hexrgb('#d8cdb5'),   # narrow horizontal bands on a wall
+    # ground family: cliffs, soil, roads and terrain patches are not buildings
+    # and must not borrow the roof slate, or the whole map turns into one colour
+    'ground': hexrgb('#7e8b6f'),
+    'rock':   hexrgb('#98988f'),
+    'soil':   hexrgb('#b0a68a'),
 }
 
+GROUND_WORDS = ('terrain', 'nature', 'road', 'ground', 'soil', 'cliff', 'rock',
+                'water', 'floor', 'dirt', 'sand', 'grass')
 
-def role_colour(pn, area, diag, use_mat, matc):
+
+def role_colour(pn, area, diag, use_mat, matc, name=''):
     """One flat colour per patch, chosen from the patch's role on the massing."""
+    low = name.lower()
+    if any(w in low for w in GROUND_WORDS):
+        if pn[2] > 0.50:
+            return ROLE['ground']
+        if pn[2] < -0.50:
+            return ROLE['soil']
+        return ROLE['rock']
     if pn[2] > 0.50:
         return ROLE['roof']
     if pn[2] < -0.50:
@@ -735,7 +750,7 @@ def triangulate(outer, holes):
     return poly, earclip(poly)
 
 
-def passthrough(v, f, mat_col):
+def passthrough(v, f, mat_col, name=''):
     """Already-low-poly asset: keep every triangle, just flat shade it.
 
     A 650-triangle guard tower is low-poly to begin with. Running the
@@ -752,12 +767,131 @@ def passthrough(v, f, mat_col):
     # Style it the same way the abstracted meshes are styled, otherwise a
     # low-poly shell that skips abstraction keeps its source-material cream and
     # stands out as a pale slab next to its neighbours.
-    C = np.tile(ROLE['wall'], (len(f), 1))
-    C[n[:, 2] > 0.5] = ROLE['roof']
-    C[n[:, 2] < -0.5] = ROLE['soffit']
+    ground = any(w in name.lower() for w in GROUND_WORDS)
+    C = np.tile(ROLE['ground'] if ground else ROLE['wall'], (len(f), 1))
+    C[n[:, 2] > 0.5] = ROLE['ground'] if ground else ROLE['roof']
+    C[n[:, 2] < -0.5] = ROLE['soil'] if ground else ROLE['soffit']
     C = np.repeat(C, 3, axis=0)
     I = np.arange(len(V), dtype=np.int64).reshape(-1, 3)
     return V, N, C, I
+
+
+# ------------------------------------------------------------------ hull
+# Rocks, cliffs and other natural volumes have no planes to grow: their surface
+# is noise, so the plane pipeline either keeps thousands of specks or melts the
+# shape. What they do have is a silhouette, and that is what a convex hull
+# captures — the same trick UE uses for auto convex collision. Build the hull of
+# the key points, then merge its coplanar triangles into a handful of big faces.
+HULL_WORDS = ('rock', 'cliff', 'nature', 'terrain', 'boulder')
+
+
+def components(f, nv):
+    """Connected face groups, so a 60 m cliff ribbon hulls per segment instead
+    of collapsing into one convex slab."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    g = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(nv, nv))
+    return connected_components(g, directed=False)[1]
+
+
+def _planar_groups(v, hf, tol=0.02, deg=8.0):
+    """Group hull triangles that lie on the same plane."""
+    n, a, c = face_frame(v, hf)
+    nb = adjacency(hf, len(v))
+    label, _ = grow(n, c, a, nb, deg, tol)
+    count = int(label.max()) + 1
+    planes, offsets = [], []
+    for pid in range(count):
+        m = label == pid
+        if not m.any():
+            planes.append(np.array([0.0, 0.0, 1.0]))
+            offsets.append(0.0)
+            continue
+        pn, pd = plane_from_faces(n[m], c[m], a[m])
+        planes.append(pn)
+        offsets.append(pd)
+    return label, np.stack(planes), np.array(offsets)
+
+
+def hull_lowpoly(v, f, name, verbose=True):
+    """Key points -> convex hull -> coplanar merge -> flat-shaded faces."""
+    from scipy.spatial import ConvexHull
+    vlab = components(f, len(v))          # vertex -> component id
+    flab = vlab[f[:, 0]]
+    V, N, C, I = [], [], [], []
+    vert_base = 0
+    made = 0
+    for cid in np.unique(flab):
+        sel = f[flab == cid]
+        keep = np.unique(sel)
+        pts = v[keep]
+        if len(pts) < 4:
+            continue
+        try:
+            hull = ConvexHull(pts)
+        except Exception:                      # degenerate / coplanar points
+            continue
+        hf = hull.simplices.astype(np.int64)
+        label, planes, offsets = _planar_groups(pts, hf)
+        for pid in range(len(planes)):
+            m = np.flatnonzero(label == pid)
+            if not len(m):
+                continue
+            normal = planes[pid]
+            t1, t2 = basis(normal)
+            pd = offsets[pid]
+            loops = boundary_loops(m, hf, pts, normal)
+            for lp in loops:
+                p3 = pts[lp]
+                p2 = np.stack([(p3 - normal * pd) @ t1, (p3 - normal * pd) @ t2], axis=1)
+                if abs(signed_area(p2)) < 0.05:
+                    continue
+                idx = simplify_loop(p2, 0.12)
+                if len(idx) < 3:
+                    continue
+                poly, tris = triangulate(p2[idx], [])
+                if not tris:
+                    continue
+                base3 = pd * normal
+                world = np.stack([base3[0] + poly[:, 0] * t1[0] + poly[:, 1] * t2[0],
+                                  base3[1] + poly[:, 0] * t1[1] + poly[:, 1] * t2[1],
+                                  base3[2] + poly[:, 0] * t1[2] + poly[:, 1] * t2[2]], axis=1)
+                nv = len(world)
+                V.append(world)
+                N.append(np.tile(normal, (nv, 1)))
+                col = role_colour(normal, 1.0, 1.0, False, None, name)
+                C.append(np.tile(col, (nv, 1)))
+                for (i0, i1, i2) in tris:
+                    I.append((vert_base + i0, vert_base + i1, vert_base + i2))
+                vert_base += nv
+                made += 1
+    if not I:
+        raise RuntimeError('hull produced nothing')
+    V = np.concatenate(V)
+    N = np.concatenate(N)
+    C = np.concatenate(C)
+    I = np.array(I, dtype=np.int64)
+
+    tri_n = N[I[:, 0]]
+    horiz = np.abs(tri_n[:, 2]) > 0.55
+    if horiz.any():
+        N[I[horiz].ravel()] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    a3, b3, c3 = V[I[:, 2]], V[I[:, 1]], V[I[:, 0]]
+    own = np.cross(c3 - a3, b3 - a3)
+    ln = np.linalg.norm(own, axis=1)
+    ln[ln == 0] = 1.0
+    bad = ((own / ln[:, None]) * N[I[:, 0]]).sum(1) < 0
+    if bad.any():
+        I[bad] = I[bad][:, [0, 2, 1]]
+    swap = [0, 2, 1]
+    V, N = V[:, swap], N[:, swap]
+    stats = {'srcTris': int(len(f)), 'tris': int(len(I)), 'patches': made,
+             'verts': int(len(V)), 'hist': {}, 'dropped': {'hull': 1},
+             'ratio': round(len(I) / max(len(f), 1), 4)}
+    if verbose:
+        print(f'  hull {len(f):6d} -> {len(I):4d} tris ({stats["ratio"]*100:.1f}%) faces {made}')
+    return V, N, C, I, stats
 
 
 # ------------------------------------------------------------------ driver
@@ -798,8 +932,18 @@ def abstract(mesh_dir, tune=None, verbose=True):
     # A single merged slot means the per-face material ids carry no information.
     # Trust them only when the mesh really splits into several materials.
     use_mat = len([i for i in np.unique(face_mat) if i >= 0]) >= 2
+
+    asset = meta.get('name', '') or ''
+    low = asset.lower()
+    if cfg.get('hull') is not False and src_tris >= 300 and any(w in low for w in HULL_WORDS):
+        try:
+            V, N, C, I, stats = hull_lowpoly(v, f, asset, verbose)
+            return V, N, C, I, stats, meta
+        except Exception:
+            pass                    # degenerate cloud: fall back to the plane pass
+
     if src_tris < cfg['passthrough']:
-        V, N, C, I = passthrough(v, f, mat_col)
+        V, N, C, I = passthrough(v, f, mat_col, asset)
         swap = [0, 2, 1]
         V, N = V[:, swap], N[:, swap]
         stats = {'srcTris': int(src_tris), 'tris': int(len(I)), 'patches': int(src_tris),
@@ -941,7 +1085,7 @@ def abstract(mesh_dir, tune=None, verbose=True):
         matc = None if best is None else mat_col[np.flatnonzero(face_mat == best)[0]]
         pv = v[np.unique(f[m])]
         diag = float(np.linalg.norm(pv.max(0) - pv.min(0)))
-        col = role_colour(pn, area, diag, use_mat, matc)
+        col = role_colour(pn, area, diag, use_mat, matc, meta['name'])
 
         # nudge each patch along its own normal so coplanar seams never fight
         lift = ((pid * 2654435761) % 1000) / 1000.0 * 0.006
