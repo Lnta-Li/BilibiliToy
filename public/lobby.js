@@ -1,7 +1,7 @@
 import {startRaid,resumeRaid} from './raid.js';
 import { prepareOperators, refreshDock, resetOperator, selectedOperator, setDockScale, setDockSize } from './operators.js';
 import { closeMarket, currentBalance, enterInventory, openInventory, openMarket, resizeMainWarehouse } from './inventory.js';
-import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, warehouseSortGroups, warehouseSortSettings } from './inventory-model.js';
+import { currencyName, formatCoins, defaultSecureAutoValue, hasValidSecureValue, warehouseSortGroups, warehouseSortSettings, applyQuality, qualityOf } from './inventory-model.js';
 import { showToast as notify } from './toast.js';
 import { closeItemMenu } from './item-menu.js';
 import { openMailbox, startActivity } from './mail.js';
@@ -485,8 +485,12 @@ function warehouseSortFields(body) {
           ghost.classList.add('settings-sort-ghost');
           ghost.setAttribute('aria-hidden','true');
           ghost.inert=true;
-          ghost.style.width=initial.width+'px';
-          ghost.style.height=initial.height+'px';
+          // 设置界面整体带缩放，幽灵挂在 body 上需按同一比例缩放，尺寸与文字才会与正常条目一致。
+          const scale=row.offsetHeight ? initial.height/row.offsetHeight : 1;
+          ghost.style.width=initial.width/scale+'px';
+          ghost.style.height=initial.height/scale+'px';
+          ghost.style.transformOrigin='top left';
+          ghost.style.transform='scale('+scale+')';
           ghost.style.left=initial.left+'px';
           const rowStyle=getComputedStyle(row);
           ghost.style.fontFamily=rowStyle.fontFamily;
@@ -678,6 +682,7 @@ function showScreen(next) {
   if (next==='storage' && model) void enterInventory(warehouseSortSettings(model.state.warehouseSort).auto);
   else if (next==='market' && model) void openMarket();
   else if (next!=='storage' && next!=='market' && screens.has(next)) renderScreenContent(next);
+  if (next==='lobby') void loadLoadout();
   document.title = next === 'lobby' ? '游戏大厅' : titles[next];
   window.scrollTo(0,0);
 }
@@ -718,6 +723,8 @@ function show(view) {
       textRow(operator.name+' · '+(state.squad ? '补齐队友' : '单独行动'));
       renderDepartureInventory();
       const departButton=document.createElement('button');departButton.className='primary';departButton.textContent='开始行动';departButton.onclick=async()=>{panel.close();await startRaid()};content.append(departButton);
+      const trial=document.createElement('button');trial.textContent='三维试炼 · 河岸前哨';trial.onclick=async()=>{panel.close();await startRaid('outpost-3d')};content.append(trial);
+      const trialHint=document.createElement('p');trialHint.textContent='三维试炼为单人行动，对抗 AI 巡逻队；沿用当前随身装备，死亡损失与撤离收益正常结算。';content.append(trialHint);
       break;
     default: textRow(titles[view]+'将在后续版本开放。');
   }
@@ -740,6 +747,69 @@ async function renderDepartureInventory() {
   }
 }
 
+/* ---------- 配装卡：当前装备总价值 + 头盔 / 护甲 / 弹药品质标签 ---------- */
+
+function loadoutTag(label, definition, colors) {
+  const tag = node('span','loadout-tag',label);
+  applyQuality(tag,qualityOf(definition),colors);
+  return tag;
+}
+
+// 头 / 甲 / 枪格：有装备显示物品图标并铺品质色底，空槽复用仓库的头盔、护甲、武器占位图。
+function fillLoadoutSlot(slot, definition, colors) {
+  slot.replaceChildren();
+  slot.removeAttribute('data-quality');
+  slot.style.removeProperty('--item-quality');
+  slot.style.removeProperty('--quality-ink');
+  const image = new Image();
+  image.alt = '';
+  image.draggable = false;
+  if (definition) {
+    applyQuality(slot,qualityOf(definition),colors);
+    setGameImage(image, definition.image, 'item:' + definition.id);
+  } else {
+    image.className = 'inv-placeholder';
+    const name = slot.dataset.slot === 'weapon' ? 'weapon' : slot.dataset.slot;
+    setGameImage(image, '/slot-placeholder/' + name + '.png');
+  }
+  slot.append(image);
+}
+
+async function loadLoadout() {
+  const value = $('loadout-value');
+  const tags = $('loadout-tags');
+  try {
+    const response = await fetch('api/inventory');
+    if (!response.ok) throw new Error();
+    const {definitions,carried=[],colors} = await response.json();
+    const defs = new Map(definitions.map(item=>[item.id,item]));
+    const definitionOf = unit => defs.get(unit.item);
+    const total = carried.reduce((sum,unit)=>sum+(definitionOf(unit)?.value ?? 0),0);
+    value.textContent = new Intl.NumberFormat('zh-CN').format(total);
+    const worn = slot => carried.find(unit=>unit.at?.slot===slot);
+    const helmet = worn('helmet');
+    const armor = worn('armor');
+    const weapon = worn('primary') ?? worn('secondary') ?? worn('sidearm') ?? worn('melee');
+    const ammo = carried
+      .filter(unit=>definitionOf(unit)?.type==='ammunition')
+      .sort((a,b)=>(definitionOf(b)?.grade ?? 0)-(definitionOf(a)?.grade ?? 0)
+        || (definitionOf(b)?.value ?? 0)-(definitionOf(a)?.value ?? 0))[0];
+    const helmetLevel = helmet ? definitionOf(helmet)?.attributes?.protection : null;
+    const armorLevel = armor ? definitionOf(armor)?.attributes?.protection : null;
+    fillLoadoutSlot($('loadout-slot-helmet'),helmet && definitionOf(helmet),colors);
+    fillLoadoutSlot($('loadout-slot-armor'),armor && definitionOf(armor),colors);
+    fillLoadoutSlot($('loadout-slot-weapon'),weapon && definitionOf(weapon),colors);
+    const next = [];
+    if (helmetLevel) next.push(loadoutTag(helmetLevel+'头',definitionOf(helmet),colors));
+    if (armorLevel) next.push(loadoutTag(armorLevel+'甲',definitionOf(armor),colors));
+    if (ammo) next.push(loadoutTag(definitionOf(ammo).name,definitionOf(ammo),colors));
+    tags.replaceChildren(...(next.length ? next : [node('span','loadout-empty','未穿戴装备')]));
+  } catch {
+    value.textContent = '—';
+    tags.replaceChildren(node('span','loadout-empty','装备读取失败'));
+  }
+}
+
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
   if (button.dataset.view==='loadout') goTo('storage');
   else show(button.dataset.view);
@@ -758,6 +828,7 @@ window.addEventListener('outpost:toy-profile',event=>{
   renderAccount();
 });
 window.addEventListener('popstate',syncScreen);
+addEventListener('outpost:raid-ended', () => { if (screen==='lobby') void loadLoadout(); });
 syncScreen();
 document.querySelectorAll('.confirm-operator').forEach(button => button.addEventListener('click', async () => {
   if (pending || !model) return;

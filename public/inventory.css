@@ -188,9 +188,6 @@ body:has(:is(#inventory-screen, #market-screen, .panel-screen):not([hidden])) .b
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: clamp(145px, 36vh, 300px);
-  overflow-y: auto;
-  scrollbar-width: thin;
 }
 .settings-sort-item {
   display: flex;

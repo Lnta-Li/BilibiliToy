@@ -2,3 +2,43 @@
 .raid button.primary{background:var(--accent);color:var(--base);border-color:var(--accent)}.raid button.primary:hover{background:var(--accent-hover)}
 .raid-scale{pointer-events:none}.raid-count{pointer-events:none}
 #raid-map{position:absolute;inset:0;touch-action:none;overflow:hidden}.raid[data-connection=reconnecting] #raid-hint,.raid[data-connection=connecting] #raid-hint{color:#e8bd7a}
+.raid-mission{display:none}
+.raid[data-level="outpost-3d"] #raid-map{isolation:isolate}
+.raid[data-level="outpost-3d"] .raid-world-point{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);padding:calc(3 * var(--r-u));min-height:0;border:0;background:transparent;backdrop-filter:none;gap:calc(2 * var(--r-u));filter:drop-shadow(0 calc(2 * var(--r-u)) calc(3 * var(--r-u)) #172b20aa)}
+.raid[data-level="outpost-3d"] .raid-world-point img{width:calc(30 * var(--r-u));height:calc(30 * var(--r-u));object-fit:contain;pointer-events:none}
+.raid[data-level="outpost-3d"] .raid-world-point span{font-size:calc(10 * var(--r-u));color:#f2ecd7;white-space:nowrap;background:#23382bc9;border-radius:calc(3 * var(--r-u));padding:calc(2 * var(--r-u)) calc(5 * var(--r-u));pointer-events:none}
+.raid[data-level="outpost-3d"] .raid-world-point[data-exit=true] span{color:#e6efb4}
+.raid[data-level="outpost-3d"] .raid-world-point:hover{background:#d5dfaa22}
+.raid[data-level="outpost-3d"]{--r-u:var(--m-u,1px);--ink:#f1ebda;--muted:#c4c7b3;--accent:#d5dfaa;--line:#d5dfaa33;--base:#202c29;font-size:calc(16 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-head{padding:calc(19 * var(--r-u)) calc(27 * var(--r-u));gap:calc(12 * var(--r-u));background:linear-gradient(#1d292ade,transparent)}
+.raid[data-level="outpost-3d"] h1{font-size:calc(26 * var(--r-u));letter-spacing:calc(2 * var(--r-u));margin:calc(5 * var(--r-u)) 0;color:#f5efdb;text-shadow:0 calc(2 * var(--r-u)) calc(14 * var(--r-u)) #16231d80}
+.raid[data-level="outpost-3d"] h1 small{font-size:calc(10 * var(--r-u));padding:calc(3 * var(--r-u)) calc(7 * var(--r-u));color:#e4d9b7;border-color:#d5dfaa55}
+.raid[data-level="outpost-3d"] .raid-kicker{font-size:calc(9 * var(--r-u));letter-spacing:calc(2 * var(--r-u));color:#d3d7c4}
+.raid[data-level="outpost-3d"] button{font-size:calc(11 * var(--r-u));padding:calc(8 * var(--r-u)) calc(12 * var(--r-u));border:1px solid #d5dfaa44;border-radius:calc(4 * var(--r-u));background:#25342ddd;color:#eee9d6}
+.raid[data-level="outpost-3d"] button:hover{background:#4c5e47;border-color:#d5dfaa99}
+.raid[data-level="outpost-3d"] kbd{font-size:calc(9 * var(--r-u));margin-left:calc(6 * var(--r-u));padding:calc(1 * var(--r-u)) calc(3 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-time{min-width:calc(95 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-time span{font-size:calc(9 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-time strong{font-size:calc(23 * var(--r-u));letter-spacing:calc(2 * var(--r-u));color:#f1ebda}
+.raid[data-level="outpost-3d"] .raid-team{left:calc(27 * var(--r-u));top:calc(110 * var(--r-u));min-width:calc(165 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-member{grid-template-columns:calc(23 * var(--r-u)) 1fr;gap:calc(5 * var(--r-u)) calc(9 * var(--r-u));padding:calc(10 * var(--r-u)) calc(12 * var(--r-u));font-size:calc(11 * var(--r-u));background:#26372ce0;border-radius:calc(4 * var(--r-u));margin-bottom:calc(6 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-member b{width:calc(23 * var(--r-u));height:calc(23 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-member progress{width:calc(120 * var(--r-u));height:calc(4 * var(--r-u));accent-color:#d9dda9}
+.raid[data-level="outpost-3d"] .raid-mission{display:block;position:absolute;right:calc(27 * var(--r-u));top:calc(115 * var(--r-u));padding:calc(13 * var(--r-u)) calc(16 * var(--r-u));border-left:calc(2 * var(--r-u)) solid #d5dfaa88;background:linear-gradient(90deg,#27382bc9,#27382b66);color:#f1ebda;border-radius:calc(3 * var(--r-u));pointer-events:none}
+.raid-mission span{font-size:calc(8 * var(--r-u));letter-spacing:calc(2 * var(--r-u));color:#d6d5b6}
+.raid-mission strong{display:block;font-size:calc(13 * var(--r-u));margin-top:calc(7 * var(--r-u));font-weight:500}
+.raid-mission p{font-size:calc(10 * var(--r-u));line-height:1.9;margin:calc(9 * var(--r-u)) 0;color:#d5d9c5}
+.raid-mission small{font-size:calc(9 * var(--r-u));color:#bcc6b1}
+.raid[data-level="outpost-3d"] .raid-foot{padding:calc(18 * var(--r-u)) calc(27 * var(--r-u));gap:calc(9 * var(--r-u));background:linear-gradient(transparent,#1d292aee);color:#f1ebda}
+.raid[data-level="outpost-3d"] .raid-foot strong{font-size:calc(17 * var(--r-u));margin:calc(5 * var(--r-u)) 0}
+.raid[data-level="outpost-3d"] #raid-hint{font-size:calc(10 * var(--r-u));color:#d5d9c5}
+.raid[data-level="outpost-3d"] .raid-scale{right:calc(30 * var(--r-u));bottom:calc(105 * var(--r-u));font-size:calc(10 * var(--r-u));color:#f1ebda;border-color:#e3dfc1;padding-bottom:calc(4 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-count{top:calc(105 * var(--r-u));padding:calc(12 * var(--r-u)) calc(20 * var(--r-u));font-size:calc(14 * var(--r-u));color:#e9edb4;background:#29392be8}
+.raid[data-level="outpost-3d"] .raid-loading,.raid[data-level="outpost-3d"] .raid-cover{background:radial-gradient(ellipse at 50% 40%,#6c7655,#263a32);gap:calc(15 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-loading h2,.raid[data-level="outpost-3d"] .raid-cover h2{font-size:calc(35 * var(--r-u));letter-spacing:calc(5 * var(--r-u));margin:0 0 calc(16 * var(--r-u));color:#f1ebda}
+.raid[data-level="outpost-3d"] .raid-loading p,.raid[data-level="outpost-3d"] .raid-cover p{font-size:calc(12 * var(--r-u))}
+.raid[data-level="outpost-3d"] .raid-loading progress{width:calc(330 * var(--r-u));height:calc(5 * var(--r-u))}
+html[data-device="mobile"] .raid[data-level="outpost-3d"] .raid-head{padding-top:calc(44 * var(--r-u));padding-left:var(--m-notch);padding-right:var(--m-notch)}
+html[data-device="mobile"] .raid[data-level="outpost-3d"] .raid-team{top:calc(105 * var(--r-u));left:var(--m-notch)}
+html[data-device="mobile"] .raid[data-level="outpost-3d"] .raid-mission{top:calc(105 * var(--r-u));right:var(--m-notch)}
+html[data-device="mobile"] .raid[data-level="outpost-3d"] .raid-foot{padding-left:var(--m-notch);padding-right:var(--m-notch);padding-bottom:calc(12 * var(--r-u) + env(safe-area-inset-bottom,0px))}

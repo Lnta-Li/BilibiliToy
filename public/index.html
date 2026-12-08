@@ -149,16 +149,27 @@
   <h2 id="screen-heading">游戏大厅</h2>
 </header>
 <main class="lobby" id="lobby-screen">
-  <section class="operator-area" aria-label="当前干员">
-    <div class="operator">
-      <div class="operator-avatar"><img id="operator-avatar" width="64" height="64" alt=""></div>
+  <section class="operator-area" aria-label="当前干员与配装">
+    <button class="operator" id="operator-card" type="button" data-screen="operators" title="进入特战干员">
+      <div class="operator-avatar"><img id="operator-avatar" width="80" height="80" alt=""></div>
       <div class="operator-copy">
         <small>当前干员</small>
         <strong id="operator">—</strong>
         <span class="operator-role" id="operator-role"></span>
       </div>
-      <a class="operator-change" href="/operators" data-screen="operators">更换</a>
-    </div>
+    </button>
+    <button class="loadout" id="loadout-card" type="button" data-screen="storage" title="进入仓库">
+      <span class="loadout-slots" aria-hidden="true">
+        <span class="loadout-slot" id="loadout-slot-helmet" data-slot="helmet"></span>
+        <span class="loadout-slot" id="loadout-slot-armor" data-slot="armor"></span>
+        <span class="loadout-slot loadout-slot--weapon" id="loadout-slot-weapon" data-slot="weapon"></span>
+      </span>
+      <span class="loadout-copy">
+        <small>当前装备价值</small>
+        <strong class="loadout-value" id="loadout-value">—</strong>
+        <span class="loadout-tags" id="loadout-tags"></span>
+      </span>
+    </button>
   </section>
   <div class="mission-area">
   <section class="mission" aria-labelledby="map-name">

@@ -14,7 +14,7 @@ const clientFiles = [
   'index.html', 'lobby.css', 'operators.css', 'inventory.css', 'market.css', 'mobile.css', 'strategy.css',
   'site-interactions.js', 'lobby.js', 'operators.js', 'inventory.js', 'inventory-model.js',
   'market-ui.js', 'account.css', 'account.js', 'mail.css', 'mail.js', 'reward-dialog.js', 'toast.js', 'item-menu.js',
-  'vendor', 'raid-motion.js', 'raid-transport.js', 'raid-scene.js', 'raid.js', 'raid.css', 'dam-navigation.js', 'dam-map.json', 'game-assets.js', 'game-loading.js', 'game-loading.css', 'fonts'
+  'vendor', 'raid-motion.js', 'raid-transport.js', 'raid-scene.js', 'raid-scene-3d.js', 'outpost-level.js', 'raid.js', 'raid.css', 'dam-navigation.js', 'dam-map.json', 'game-assets.js', 'game-loading.js', 'game-loading.css', 'fonts'
 ];
 
 const publicRoot = resolve(root, 'public');

@@ -331,18 +331,36 @@ export function gridMovePlan(items,defs,item,target,secureAllowed,{getGrid,wareh
   if (!from.area || !fits([],defs,item,target,()=>getGrid(items,defs,target.area))) return null;
   const [width,height]=itemSize(def,target.rotated);
   const [sourceWidth,sourceHeight]=itemSize(def,from.rotated);
-  if (width!==sourceWidth || height!==sourceHeight) return null;
-  const intersects=(a,b,w,h)=>a.x<b.x+w && a.x+width>b.x && a.y<b.y+h && a.y+height>b.y;
-  if (from.area===target.area && intersects(target,from,width,height)) return null;
+  const overlaps=(ax,ay,aw,ah,bx,by,bw,bh)=>ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by;
+  if (from.area===target.area && overlaps(target.x,target.y,width,height,from.x,from.y,sourceWidth,sourceHeight)) return null;
+  const displaced=[];
   for (const other of items) {
     if (other===item || other.at.area!==target.area) continue;
     const [w,h]=itemSize(defs.get(other.item),other.at.rotated);
-    if (!intersects(target,other.at,w,h)) continue;
-    const dx=other.at.x-target.x;
-    const dy=other.at.y-target.y;
-    if (dx<0 || dy<0 || dx+w>width || dy+h>height
+    if (!overlaps(target.x,target.y,width,height,other.at.x,other.at.y,w,h)) continue;
+    if (other.at.x<target.x || other.at.y<target.y
+      || other.at.x+w>target.x+width || other.at.y+h>target.y+height
       || !canPlaceInArea(defs.get(other.item),from.area,secureAllowed,other.at,warehouses)) return null;
-    plan.set(other.id,{...other.at,area:from.area,x:from.x+dx,y:from.y+dy});
+    displaced.push({other,w,h});
+  }
+  if (!displaced.length) return null;
+  if (width===sourceWidth && height===sourceHeight) {
+    for (const {other} of displaced) {
+      plan.set(other.id,{...other.at,area:from.area,x:from.x+other.at.x-target.x,y:from.y+other.at.y-target.y});
+    }
+  } else {
+    // 旋转后目标矩形与源矩形互为转置：被替换的物品随区域一起旋转 90°，按旋转后的相对位置填入腾出的格子。
+    for (const {other,w,h} of displaced) {
+      const dx=other.at.x-target.x;
+      const dy=other.at.y-target.y;
+      plan.set(other.id,{
+        ...other.at,
+        area:from.area,
+        x:from.x+height-dy-h,
+        y:from.y+dx,
+        rotated:w===h ? !!other.at.rotated : !other.at.rotated
+      });
+    }
   }
   const planned=items.map(entry=>plan.has(entry.id) ? {...entry,at:plan.get(entry.id)} : entry);
   return planned.every(entry=>!plan.has(entry.id) || fits(planned,defs,entry,entry.at,getGrid)) ? plan : null;

@@ -119,7 +119,8 @@ for (const [route,file,type] of [
  ['/dam-map.css','dam-map.css','text/css; charset=utf-8'],
  ['/dam-map.json','dam-map.json','application/json; charset=utf-8']
 ]) assets.set(route,[file,type]);
-for(const file of ['raid.js','raid.css','raid-motion.js','raid-transport.js','raid-scene.js']) assets.set('/'+file,[file,file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8']);
+for(const file of ['raid.js','raid.css','raid-motion.js','raid-transport.js','raid-scene.js','raid-scene-3d.js','outpost-level.js']) assets.set('/'+file,[file,file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8']);
+assets.set('/vendor/babylon/babylon.js',['vendor/babylon/babylon.js','text/javascript; charset=utf-8']);
 assets.set('/vendor/phaser/phaser-3.90.0.min.js',['vendor/phaser/phaser-3.90.0.min.js','text/javascript; charset=utf-8']);
 const player = 'https://player.bilibili.com/player.html?bvid=BV1sKxQ6nEiL&page=1&autoplay=1&muted=1&danmaku=0&controls=0&loop=1&high_quality=1';
 const port = Number(process.env.PORT || 8094);
@@ -518,7 +519,7 @@ createServer(async (req, res) => {
       }
       if(req.method==='GET')return json(res,200,raids.view(visitor.id));
       if(req.method!=='POST')return json(res,405,{error:'请求方法不受支持'});
-      const result=action?.kind==='start'?raids.start(visitor.id,accounts.identity(visitor.id).name,!!visitor.state.squad,visitor.state.map??defaults.map):raids.command(visitor.id,action??{});
+      const result=action?.kind==='start'?raids.start(visitor.id,accounts.identity(visitor.id).name,!!visitor.state.squad,action.level==='outpost-3d'?'outpost-3d':visitor.state.map??defaults.map):raids.command(visitor.id,action??{});
       raidStreams.flush();return json(res,200,result);
       }catch(e){if(e.status===409&&path.endsWith('/bag'))return json(res,409,{...raids.bag(visitor.id),error:e.message});return json(res,400,{error:e.message})}
     }

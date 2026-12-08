@@ -239,29 +239,44 @@ html[data-device="mobile"] .lobby {
 }
 html[data-device="mobile"] .operator-area {
   margin-bottom: 0;
+  gap: calc(6 * var(--m-u));
   align-self: end;
 }
 html[data-device="mobile"] .operator {
-  max-width: 220px;
-  gap: 8px;
-  padding: 6px 7px 6px 11px;
-  border-radius: 8px;
+  max-width: calc(272 * var(--m-u));
+  gap: calc(8 * var(--m-u));
+  padding: calc(6 * var(--m-u)) calc(7 * var(--m-u)) calc(6 * var(--m-u)) calc(11 * var(--m-u));
+  border-radius: calc(8 * var(--m-u));
   background: linear-gradient(155deg, rgb(20 32 41 / 34%) 0%, rgb(11 20 25 / 40%) 62%, rgb(9 17 22 / 46%) 100%);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
   backdrop-filter: blur(22px) saturate(1.25);
 }
-html[data-device="mobile"] .operator::before { top: 8px; bottom: 8px; }
+html[data-device="mobile"] .operator::before { top: calc(8 * var(--m-u)); bottom: calc(8 * var(--m-u)); }
 html[data-device="mobile"] .operator:hover { transform: none; }
-html[data-device="mobile"] .operator-avatar { width: 38px; height: 38px; border-radius: 7px; }
-html[data-device="mobile"] .operator small { font-size: 9.5px; letter-spacing: .14em; margin-bottom: 1px; }
-html[data-device="mobile"] .operator strong { font-size: 15px; }
-html[data-device="mobile"] .operator-role { margin-top: 1px; font-size: 10px; }
-html[data-device="mobile"] .operator-change {
-  min-height: 30px;
-  padding: 0 8px;
-  border-radius: 5px;
-  font-size: 11.5px;
+html[data-device="mobile"] .operator-avatar { width: calc(64 * var(--m-u)); height: calc(64 * var(--m-u)); border-radius: calc(7 * var(--m-u)); }
+html[data-device="mobile"] .operator small { font-size: calc(9.5 * var(--m-u)); letter-spacing: .14em; margin-bottom: calc(1 * var(--m-u)); }
+html[data-device="mobile"] .operator strong { font-size: calc(15 * var(--m-u)); }
+html[data-device="mobile"] .operator-role { margin-top: calc(1 * var(--m-u)); font-size: calc(10 * var(--m-u)); }
+/* 配装卡：与干员卡同宽同高，左侧头/甲/枪三格等比缩小 */
+html[data-device="mobile"] .loadout {
+  max-width: calc(272 * var(--m-u));
+  gap: calc(10 * var(--m-u));
+  padding: calc(6 * var(--m-u)) calc(10 * var(--m-u));
+  border-radius: calc(8 * var(--m-u));
+  background: linear-gradient(155deg, rgb(20 32 41 / 34%) 0%, rgb(11 20 25 / 40%) 62%, rgb(9 17 22 / 46%) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
 }
+html[data-device="mobile"] .loadout:hover { transform: none; }
+html[data-device="mobile"] .loadout::before { top: calc(8 * var(--m-u)); bottom: calc(8 * var(--m-u)); }
+html[data-device="mobile"] .loadout-slots { width: calc(64 * var(--m-u)); height: calc(64 * var(--m-u)); gap: calc(3 * var(--m-u)); }
+html[data-device="mobile"] .loadout-slot { border-radius: calc(4 * var(--m-u)); }
+html[data-device="mobile"] .loadout-copy { height: calc(64 * var(--m-u)); }
+html[data-device="mobile"] .loadout small { font-size: calc(9.5 * var(--m-u)); letter-spacing: .14em; }
+html[data-device="mobile"] .loadout-value { font-size: calc(16 * var(--m-u)); }
+html[data-device="mobile"] .loadout-tags { gap: calc(4 * var(--m-u)); min-height: calc(15 * var(--m-u)); }
+html[data-device="mobile"] .loadout-tag { padding: calc(1 * var(--m-u)) calc(5 * var(--m-u)); border-radius: calc(3 * var(--m-u)); font-size: calc(9.5 * var(--m-u)); }
+html[data-device="mobile"] .loadout-empty { font-size: calc(9.5 * var(--m-u)); }
 /* .mission-area 是动画包裹层（不能带 backdrop-filter），高度必须由它给出：
    .mission 的高度是百分比，父容器塌成内容高度时百分比算不出值，地图图区会被压没。 */
 html[data-device="mobile"] .mission-area {

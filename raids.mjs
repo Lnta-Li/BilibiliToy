@@ -4,6 +4,7 @@ import {
   visibleMotion,
 } from "./public/raid-motion.js";
 import { randomUUID } from "node:crypto";
+import { outpostMap, outpostObstacles } from "./public/outpost-level.js";
 import {
   distance,
   findPath,
@@ -245,7 +246,19 @@ export function createRaids(
     persist(m);
   }
   function target(m, a, p, kind = "move") {
-    const path = findPath(a, p, m.rules.obstacles);
+    let destination = p;
+    if (m.level === "outpost-3d" && kind === "search") {
+      const d = distance(a, p),
+        r = Math.min(d, pixels(m, 0.85));
+      if (d > 0) {
+        const near = {
+          x: p.x + ((a.x - p.x) / d) * r,
+          y: p.y + ((a.y - p.y) / d) * r,
+        };
+        if (!blocked(near, near, m.rules.obstacles)) destination = near;
+      }
+    }
+    const path = findPath(a, destination, m.rules.obstacles);
     if (!path) throw Error("目标不可达，请调整位置或联系管理员完善导航");
     a.path = path
       .slice(1)
@@ -284,18 +297,29 @@ export function createRaids(
     }
     return items;
   }
-  function create(players, squad) {
+  function create(players, squad, prototype = false) {
+    const level = prototype ? outpostMap : map;
     const id = randomUUID(),
-      spawns = map.points.filter((p) => p.icon === "csd"),
+      spawns = level.points.filter((p) => p.icon === "csd"),
       m = {
         id,
         squad,
+        level: prototype ? "outpost-3d" : "inlet",
         created: now(),
         last: now(),
-        rules: structuredClone(rules),
+        rules: prototype
+          ? {
+              ...defaultRaidRules,
+              meters: 360,
+              obstacles: outpostObstacles(),
+              hitChance: 0.42,
+              damage: 12,
+              roundSeconds: 900,
+            }
+          : structuredClone(rules),
         actors: [],
         boxes: [],
-        exits: map.points
+        exits: level.points
           .filter((p) => p.type === "retreat")
           .map((p) => ({
             ...p,
@@ -307,7 +331,7 @@ export function createRaids(
         rng: Math.floor(random() * 4294967295) || 1,
       };
     const shuffled = [...spawns];
-    for (let j = shuffled.length - 1; j > 0; j--) {
+    for (let j = prototype ? 0 : shuffled.length - 1; j > 0; j--) {
       const k = Math.floor(roll(m) * (j + 1));
       [shuffled[j], shuffled[k]] = [shuffled[k], shuffled[j]];
     }
@@ -355,11 +379,11 @@ export function createRaids(
         });
       }
     }
-    const regions = map.regions.filter((p) =>
+    const regions = level.regions.filter((p) =>
       ["军营", "水泥厂", "行政辖区", "主变电站", "游客中心"].includes(p.name),
     );
     for (const r of regions) {
-      const candidates = map.points
+      const candidates = level.points
         .filter((p) => p.icon === "bxx")
         .filter(
           (p) =>
@@ -376,13 +400,13 @@ export function createRaids(
         });
     }
     m.boxes.push(
-      ...map.points
+      ...level.points
         .filter(
           (p) =>
             !p.type &&
             p.icon !== "bxx" &&
             p.catalog !== "fish" &&
-            !map.unavailableIcons.includes(p.icon),
+            !level.unavailableIcons.includes(p.icon),
         )
         .map((p) => ({ id: p.id, name: p.name, icon: p.icon, x: p.x, y: p.y })),
     );
@@ -393,6 +417,7 @@ export function createRaids(
   function admit(players, squad) {
     const existing = [...matches.values()].find(
       (m) =>
+        m.level !== "outpost-3d" &&
         m.squad === squad &&
         now() - m.created < 15000 &&
         m.actors.some((a) => a.visitor && !a.outcome) &&
@@ -490,7 +515,8 @@ export function createRaids(
               if (
                 b.team !== a.team &&
                 !b.outcome &&
-                distance(a, b) <= pixels(m, m.rules.vision)
+                distance(a, b) <= pixels(m, m.rules.vision) &&
+                (m.level !== "outpost-3d" || !blocked(a, b, m.rules.obstacles))
               )
                 foes.push(b);
         const foe =
@@ -514,10 +540,13 @@ export function createRaids(
           m.events.push(event);
           if (m.events.length > 80) m.events.shift();
           if (roll(m) < m.rules.hitChance) {
+            event.hit = true;
+            event.damage = m.rules.damage;
             foe.hp = Math.max(0, foe.hp - m.rules.damage);
             if (!foe.hp) {
               a.kills++;
               settle(m, foe, "failed");
+              event.killed = true;
             }
           }
         } else a.firing = false;
@@ -664,6 +693,7 @@ export function createRaids(
     return true;
   }
   const allowed = (a, e) =>
+    e.allSides ||
     !["cgcld"].includes(e.icon) ||
     (a.side === "west" ? e.source.x > 350000 : e.source.x < 350000);
   function view(v) {
@@ -688,7 +718,9 @@ export function createRaids(
       .filter(
         (b) =>
           !b.outcome &&
-          (b.team === a.team || distance(a, b) <= pixels(m, m.rules.vision)),
+          (b.team === a.team ||
+            (distance(a, b) <= pixels(m, m.rules.vision) &&
+              (m.level !== "outpost-3d" || !blocked(a, b, m.rules.obstacles)))),
       )
       .map((b) => ({
         id: b.id,
@@ -707,6 +739,7 @@ export function createRaids(
     return {
       phase: a.outcome ? "result" : "active",
       id: m.id,
+      level: m.level ?? "inlet",
       serverNow: now(),
       remaining: Math.max(0, m.rules.roundSeconds - (now() - m.created) / 1000),
       rules: m.rules,
@@ -727,7 +760,10 @@ export function createRaids(
             (e.from === a.id ||
               (distance(a, { x: e.x, y: e.y }) <= pixels(m, m.rules.vision) &&
                 distance(a, { x: e.tx, y: e.ty }) <=
-                  pixels(m, m.rules.vision))),
+                  pixels(m, m.rules.vision) &&
+                (m.level !== "outpost-3d" ||
+                  (!blocked(a, { x: e.x, y: e.y }, m.rules.obstacles) &&
+                    !blocked(a, { x: e.tx, y: e.ty }, m.rules.obstacles))))),
         )
         .map((e) => ({ ...e })),
       squad: m.actors
@@ -827,8 +863,13 @@ export function createRaids(
       return rules;
     },
     start(v, name, squad, mapId) {
-      if (mapId !== "inlet") throw Error("当前仅开放零号大坝");
+      if (!["inlet", "outpost-3d"].includes(mapId))
+        throw Error("当前地图尚未开放");
       if (locate(v).m || queue.has(v)) return view(v);
+      if (mapId === "outpost-3d") {
+        create([{ visitor: v, name }], false, true);
+        return view(v);
+      }
       if (squad) {
         queue.set(v, { name, since: now(), heartbeat: now() });
         saveQueue();
@@ -873,7 +914,11 @@ export function createRaids(
         const enemy = m.actors.find(
           (b) => b.id === c.id && b.team !== a.team && !b.outcome,
         );
-        if (!enemy || distance(a, enemy) > pixels(m, m.rules.vision))
+        if (
+          !enemy ||
+          distance(a, enemy) > pixels(m, m.rules.vision) ||
+          (m.level === "outpost-3d" && blocked(a, enemy, m.rules.obstacles))
+        )
           throw Error("目标已离开视野");
         if (now() - (a.lastFireIntent ?? 0) < m.rules.fireSeconds * 750)
           return { ok: false };
@@ -972,7 +1017,8 @@ export function createRaids(
             b.id === c.id &&
             b.id !== a.id &&
             !b.outcome &&
-            distance(a, b) <= pixels(m, m.rules.vision),
+            distance(a, b) <= pixels(m, m.rules.vision) &&
+            (m.level !== "outpost-3d" || !blocked(a, b, m.rules.obstacles)),
         );
         if (!p) throw Error("目标已离开视野");
         target(m, a, { ...p, actor: p.id }, "follow");
