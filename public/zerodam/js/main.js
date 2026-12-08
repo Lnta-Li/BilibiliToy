@@ -20,39 +20,52 @@
   engine.setHardwareScalingLevel(Math.min(1, 1 / (window.devicePixelRatio || 1)));
   const scene = new B.Scene(engine);
   scene.clearColor = new B.Color4(0.086, 0.094, 0.106, 1);
-  scene.ambientColor = new B.Color3(0.17, 0.18, 0.2);
+  scene.ambientColor = new B.Color3(0.42, 0.45, 0.50);
 
   // ---------------------------------------------------------------- lights
-  const SUN = new B.Vector3(-0.50, -0.70, -0.48);
+  // A flat-shaded board lives or dies on value separation, so the light budget
+  // is kept at roughly 1.15 total. An earlier pass summed to about 2.0 and every
+  // wall clipped to the same washed-out cream no matter what colour it carried.
+  const SUN = new B.Vector3(-0.60, -0.58, -0.56);
   const sun = new B.DirectionalLight('sun', SUN.clone().normalize(), scene);
-  sun.intensity = 1.58;
-  sun.diffuse = new B.Color3(1.0, 0.96, 0.88);
-  sun.specular = new B.Color3(0.08, 0.08, 0.08);
+  sun.intensity = 0.92;
+  sun.diffuse = new B.Color3(1.0, 0.97, 0.90);
+  sun.specular = new B.Color3(0.05, 0.05, 0.05);
 
   const hemi = new B.HemisphericLight('hemi', new B.Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.54;
-  hemi.diffuse = new B.Color3(0.80, 0.82, 0.84);
-  hemi.groundColor = new B.Color3(0.34, 0.32, 0.27);
+  hemi.intensity = 0.30;
+  hemi.diffuse = new B.Color3(0.72, 0.78, 0.84);
+  hemi.groundColor = new B.Color3(0.30, 0.29, 0.26);
 
   const fill = new B.DirectionalLight('fill', new B.Vector3(0.6, -0.35, -0.7), scene);
-  fill.intensity = 0.30;
-  fill.diffuse = new B.Color3(0.66, 0.72, 0.82);
+  fill.intensity = 0.13;
+  fill.diffuse = new B.Color3(0.62, 0.70, 0.82);
+
+  // second bounce from the far side: with a single fill the facades that face
+  // away from the sun went almost black, which reads as broken geometry
+  const fill2 = new B.DirectionalLight('fill2', new B.Vector3(-0.55, -0.25, 0.78), scene);
+  fill2.intensity = 0.10;
+  fill2.diffuse = new B.Color3(0.55, 0.62, 0.74);
+  fill2.specular = new B.Color3(0, 0, 0);
 
   const shadow = new B.ShadowGenerator(2048, sun);
   shadow.usePercentageCloserFiltering = true;
   shadow.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-  shadow.darkness = 0.28;
+  shadow.darkness = 0.62;
   shadow.bias = 0.0012;
   shadow.normalBias = 0.01;
 
   // ---------------------------------------------------------------- camera
-  const camera = new B.ArcRotateCamera('cam', Math.PI * 0.30, 1.00, 190,
+  // beta is measured from +Y, so 0.62 rad is a 55-degree depression — the
+  // bird's-eye angle the board is meant to be read at. At 1.0 the roofs
+  // foreshorten to slivers and the whole massing flattens out.
+  const camera = new B.ArcRotateCamera('cam', Math.PI * 0.30, 0.62, 190,
     new B.Vector3(0, 4, 0), scene);
   camera.fov = 0.42;
   camera.minZ = 1;
   camera.maxZ = 4000;
-  camera.lowerBetaLimit = 1.00;
-  camera.upperBetaLimit = 1.00;
+  camera.lowerBetaLimit = 0.62;
+  camera.upperBetaLimit = 0.62;
   camera.lowerRadiusLimit = 22;
   camera.upperRadiusLimit = 620;
   camera.attachControl(el.canvas, true);
@@ -111,7 +124,7 @@
 
   // ---------------------------------------------------------------- ground
   const groundMat = new B.StandardMaterial('groundMat', scene);
-  groundMat.diffuseColor = new B.Color3(0.235, 0.245, 0.215);
+  groundMat.diffuseColor = new B.Color3(0.285, 0.300, 0.275);
   groundMat.specularColor = B.Color3.Black();
   const ground = B.MeshBuilder.CreateGround('ground', { width: 1400, height: 1400, subdivisions: 2 }, scene);
   ground.material = groundMat;
@@ -124,7 +137,10 @@
   MAT.specularColor = new B.Color3(0.04, 0.04, 0.04);
   MAT.specularPower = 8;
   // keeps back-turned surfaces from going to pure black — reads as bounced light
-  MAT.ambientColor = new B.Color3(0.36, 0.37, 0.38);
+  MAT.ambientColor = new B.Color3(0.34, 0.35, 0.37);
+  // Open shells with mixed winding: culling punches holes, so keep it off.
+  // twoSidedLighting is deliberately NOT used — it re-flips every normal and
+  // turns the roofs black, because the stored normals are already correct.
   MAT.backFaceCulling = false;
 
   function buildMesh(name, buf, place, yaw) {
@@ -160,7 +176,7 @@
 
   let tris = 0, meshes = 0;
   const q = new URLSearchParams(location.search);
-  const sceneUrl = q.get('scene') || 'data/scene.json';
+  const sceneUrl = q.get('scene') || 'data/group/scene.json';
   const base = sceneUrl.replace(/[^/]*$/, '');
 
   function fit(all) {
@@ -171,10 +187,10 @@
       max = B.Vector3.Maximize(max, bi.maximumWorld);
     }
     const c = min.add(max).scale(0.5);
-    const span = Math.max(max.x - min.x, max.z - min.z, (max.y - min.y) * 1.6);
+    const span = Math.max(max.x - min.x, max.z - min.z, (max.y - min.y) * 1.6) * 1.12;
     state.target.set(c.x, min.y + (max.y - min.y) * 0.35, c.z);
     state.home.target.copyFrom(state.target);
-    state.radius = B.Scalar.Clamp(span * 2.0 + 14, 22, 620);
+    state.radius = B.Scalar.Clamp(span * 2.05 + 15, 22, 620);
     state.home.radius = state.radius;
   }
 

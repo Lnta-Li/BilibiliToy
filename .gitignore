@@ -6,3 +6,6 @@ test-inventory.sqlite*
 .workbuddy/
 .trae-html-share-packages/
 dist/
+
+# 未抽象的原模对照数据，可由 abstract.py 重新生成，不入库
+public/zerodam/data/rawsrc/

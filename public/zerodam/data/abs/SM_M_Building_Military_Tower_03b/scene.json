@@ -1,0 +1,30 @@
+{
+ "base": "./",
+ "anchor": [
+  0,
+  0
+ ],
+ "parts": [
+  {
+   "file": "SM_M_Building_Military_Tower_03b.bin",
+   "tris": 663,
+   "verts": 1989,
+   "place": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0.0,
+   "size": [
+    1.09,
+    1.06,
+    3.15
+   ],
+   "src_tris": 663
+  }
+ ],
+ "stats": {
+  "srcTris": 663,
+  "tris": 663
+ }
+}

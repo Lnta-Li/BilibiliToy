@@ -1,0 +1,180 @@
+{
+ "anchor": [
+  3659.21,
+  -7855.89
+ ],
+ "parts": [
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01d.bin",
+   "verts": 1577,
+   "tris": 947,
+   "bytes": 55528,
+   "place": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "yaw": 0.0,
+   "src_tris": 15749,
+   "patches": 315
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01e.bin",
+   "verts": 1337,
+   "tris": 739,
+   "bytes": 46312,
+   "place": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "yaw": 0.0,
+   "src_tris": 6614,
+   "patches": 299
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01k.bin",
+   "verts": 3990,
+   "tris": 1330,
+   "bytes": 127688,
+   "place": [
+    -0.53,
+    18.01,
+    0.88
+   ],
+   "yaw": 0.0,
+   "src_tris": 1330,
+   "patches": 1330
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01l.bin",
+   "verts": 1767,
+   "tris": 1127,
+   "bytes": 63008,
+   "place": [
+    -0.11,
+    5.86,
+    0.72
+   ],
+   "yaw": 0.0,
+   "src_tris": 12262,
+   "patches": 320
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01m.bin",
+   "verts": 1218,
+   "tris": 658,
+   "bytes": 42008,
+   "place": [
+    17.73,
+    0.0,
+    -48.77
+   ],
+   "yaw": 180.0,
+   "src_tris": 7483,
+   "patches": 280
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01n.bin",
+   "verts": 1831,
+   "tris": 1117,
+   "bytes": 64680,
+   "place": [
+    37.96,
+    0.0,
+    12.93
+   ],
+   "yaw": 0.0,
+   "src_tris": 11638,
+   "patches": 357
+  },
+  {
+   "file": "SM_M_Government_Office_EastBuildingShell_01o.bin",
+   "verts": 1552,
+   "tris": 948,
+   "bytes": 54840,
+   "place": [
+    54.01,
+    0.0,
+    -35.91
+   ],
+   "yaw": 180.0,
+   "src_tris": 11058,
+   "patches": 302
+  },
+  {
+   "file": "SM_M_Government_Office_WestBuildingShell_01m.bin",
+   "verts": 2313,
+   "tris": 771,
+   "bytes": 74024,
+   "place": [
+    -74.91,
+    1.43,
+    -34.07
+   ],
+   "yaw": 0.0,
+   "src_tris": 771,
+   "patches": 771
+  },
+  {
+   "file": "SM_M_Government_Office_WestBuildingShell_02i.bin",
+   "verts": 2612,
+   "tris": 1386,
+   "bytes": 89776,
+   "place": [
+    -74.92,
+    1.43,
+    -34.07
+   ],
+   "yaw": 0.0,
+   "src_tris": 11032,
+   "patches": 613
+  },
+  {
+   "file": "SM_M_Government_Office_WestBuildingShell_02j.bin",
+   "verts": 528,
+   "tris": 276,
+   "bytes": 18104,
+   "place": [
+    -8.5,
+    1.43,
+    -9.9
+   ],
+   "yaw": 0.0,
+   "src_tris": 2867,
+   "patches": 126
+  },
+  {
+   "file": "SM_M_Government_Office_WestBuildingShell_02k.bin",
+   "verts": 2392,
+   "tris": 1198,
+   "bytes": 81360,
+   "place": [
+    -59.5,
+    1.43,
+    -76.43
+   ],
+   "yaw": 0.0,
+   "src_tris": 14527,
+   "patches": 597
+  },
+  {
+   "file": "SM_M_Government_Office_WestBuildingShell_02l.bin",
+   "verts": 1467,
+   "tris": 767,
+   "bytes": 50288,
+   "place": [
+    -74.92,
+    1.43,
+    -34.07
+   ],
+   "yaw": 0.0,
+   "src_tris": 6800,
+   "patches": 350
+  }
+ ],
+ "stats": {
+  "srcTris": 102131,
+  "tris": 11264
+ }
+}
